@@ -11,6 +11,7 @@ import { readFile, stat, writeFile, mkdir, mkdtemp, rm, chmod } from 'node:fs/pr
 import { pathToFileURL } from 'node:url'
 import type { ConnectionConfig, DatabaseOperation, FileImport, QuerySnippet } from '../shared/types'
 import { ConnectionStore } from './connections/store'
+import {DataCompareService} from './data-compare/service'
 import {MigrationService} from './migration/service'
 import {FileTransferService} from './file-transfer/service'
 import {normalizeFileTransfer,dataFileFormat,type FileTransferRequest} from '../shared/file-transfer'
@@ -51,6 +52,10 @@ const migrationTemplates=new MigrationTemplateStore({
  async read(){const f=await readJson<{version:number;encrypted:string}>('migration-templates.secure.json');if(!f)return [];if(f.version!==1||typeof f.encrypted!=='string')throw Error('MIGRATION_TEMPLATE: 迁移配置无效');return decrypt<MigrationTemplate[]>(f.encrypted)},
  write:values=>writeJson('migration-templates.secure.json',{version:1,encrypted:encrypt(values)})
 },request=>migrations.validateRequest(request))
+const comparisons=new DataCompareService(id=>store.get(id),modulePath=>{
+ const child=utilityProcess.fork(modulePath,[],{stdio:'ignore',serviceName:'DB EX SQLite comparison'})
+ return {send:message=>child.postMessage(message),onMessage:callback=>{child.on('message',callback)},onExit:callback=>{child.once('exit',callback)},onError:callback=>{child.on('error',callback)},kill:()=>{child.kill()}}
+},app.isPackaged?join(process.resourcesPath,'app.asar.unpacked','dist-electron','sqlite-worker.cjs'):join(__dirname,'sqlite-worker.cjs'))
 const fileTransfers=new FileTransferService(modulePath=>{
  const child=utilityProcess.fork(modulePath,[],{stdio:'ignore',serviceName:'DB EX file transfer'})
  return {send:message=>child.postMessage(message),onMessage:callback=>{child.on('message',callback)},onExit:callback=>{child.once('exit',callback)},onError:callback=>{child.on('error',callback)},kill:()=>{child.kill()}}
@@ -212,6 +217,12 @@ function registerIpc(): void {
     assertOwner(win,id)
     return fileTransfers.start(owner,id,request,output,work=>sessions.external(id,writing,work))
   }))
+  ipcMain.handle('compare:start',handler((win,request:unknown)=>comparisons.start(win.webContents.id,request)))
+  ipcMain.handle('compare:status',handler((win,id:unknown)=>comparisons.status(win.webContents.id,id)))
+  ipcMain.handle('compare:page',handler((win,id:unknown,filter:import('../shared/data-compare').CompareFilter,offset:number,limit:number)=>comparisons.page(win.webContents.id,id,filter,offset,limit)))
+  ipcMain.handle('compare:detail',handler((win,id:unknown,recordId:number)=>comparisons.detail(win.webContents.id,id,recordId)))
+  ipcMain.handle('compare:cancel',handler((win,id:unknown)=>comparisons.cancel(win.webContents.id,id)))
+  ipcMain.handle('compare:close',handler(win=>comparisons.closeOwner(win.webContents.id)))
   ipcMain.handle('migration:catalog',handler((win,id:unknown,database?:unknown)=>migrations.catalog(win.webContents.id,id,database)))
   ipcMain.handle('migration:preview',handler((win,request:unknown)=>migrations.preview(win.webContents.id,request)))
   ipcMain.handle('migration:fields',handler((win,id:unknown,database:unknown,name:unknown)=>migrations.fields(win.webContents.id,id,database,name)))
@@ -502,7 +513,7 @@ function createWindow(id=PRIMARY_WORKSPACE,bounds?:WorkspaceWindow['bounds']): v
   windows.add(contentsId);windowIds.set(contentsId,id)
   win.on('move',scheduleWindows);win.on('resize',scheduleWindows)
   win.on('close',()=>{if(!quitting&&windows.size===1)void persistWindows().catch(()=>{})})
-  win.webContents.once('destroyed', () => {windows.delete(contentsId);windowIds.delete(contentsId);void closeWindowSessions(contentsId);void migrations.closeOwner(contentsId);void fileTransfers.closeOwner(contentsId);if(!quitting&&windowRestoreStarted)void persistWindows().catch(()=>{})})
+  win.webContents.once('destroyed', () => {windows.delete(contentsId);windowIds.delete(contentsId);void closeWindowSessions(contentsId);void migrations.closeOwner(contentsId);void comparisons.closeOwner(contentsId).catch(()=>{});void fileTransfers.closeOwner(contentsId);if(!quitting&&windowRestoreStarted)void persistWindows().catch(()=>{})})
   win.once('ready-to-show', () => win.show())
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', event => event.preventDefault())
@@ -539,5 +550,5 @@ app.on('before-quit', event => {
   event.preventDefault(); quitting = true
   if(windowSaveTimer)clearTimeout(windowSaveTimer)
   for(const cli of nativeClis.values())cli.stop()
-  void Promise.allSettled([persistWindows(),sessions.closeAll(),migrations.closeAll(),fileTransfers.closeAll(),...nativeCliJobs.values()]).finally(() => app.quit())
+  void Promise.allSettled([persistWindows(),sessions.closeAll(),migrations.closeAll(),comparisons.closeAll(),fileTransfers.closeAll(),...nativeCliJobs.values()]).finally(() => app.quit())
 })

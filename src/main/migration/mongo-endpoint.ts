@@ -106,6 +106,18 @@ export class MongoMigrationEndpoint implements MigrationEndpoint{
   if(step.action==='alter'&&indexes.some(i=>i.unique))throw new Error('MIGRATION_UNSUPPORTED: 当前对象需要人工迁移')
   if(indexes.length)await coll.createIndexes(indexes,this.options())
  }
+ async *compareRows(database:string,name:string){
+  if(protectedDatabase(this.kind,database))throw Error('DATA_COMPARE: 不允许操作系统数据库')
+  const cursor=this.client.db(database).collection(name).find({}, {raw:true,batchSize:32,signal:this.signal,timeoutMS:0})
+  try{for await(const raw of cursor){
+   requireActive(this.signal)
+   if(!Buffer.isBuffer(raw))throw Error('DATA_COMPARE: 无法无损读取 BSON')
+   const doc=BSON.deserialize(raw,{promoteValues:false,promoteLongs:false,bsonRegExp:true})
+   if(!Object.hasOwn(doc,'_id')||!Buffer.from(BSON.serialize(doc)).equals(raw))throw Error('DATA_COMPARE: 无法无损读取 BSON')
+   const value=JSON.parse(BSON.EJSON.stringify(doc,{relaxed:false})) as Record<string,unknown>
+   yield {key:value._id,keyBytes:Buffer.from(BSON.serialize({_id:doc._id})),value,valueBytes:raw}
+  }}finally{await cursor.close()}
+ }
  async *fileRows(database:string,name:string,selected?:string[],filterText?:string){
   if(protectedDatabase(this.kind,database))throw new Error('FILE_TRANSFER: 不允许操作系统数据库')
   const list=await this.collections(database,[name])

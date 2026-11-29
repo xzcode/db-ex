@@ -28,6 +28,8 @@ import { normalizeWorkspace, mergePendingWorkspace,forgetWorkspaceConnection,wor
 import { preferences, resolvedTheme } from './preferences'
 import NativeToolDialog from './components/NativeToolDialog.vue'
 import MigrationDialog from './components/MigrationDialog.vue'
+import DataCompareDialog from './components/DataCompareDialog.vue'
+import {compareSupported} from '../shared/data-compare'
 import {migrationSupported,type MigrationMode} from '../shared/migration'
 import NativeCliDialog from './components/NativeCliDialog.vue'
 import DatabaseActionsDialog from './components/DatabaseActionsDialog.vue'
@@ -54,6 +56,12 @@ const dbMenu=ref<{sessionId:string;node?:ExplorerNode;x:number;y:number}>()
 const dbMenuHost=ref<HTMLElement>()
 const cliDialog=ref<{sessionId:string;database:string}>()
 const cliSession=computed(()=>sessions.value.find(item=>item.id===cliDialog.value?.sessionId))
+const compareDialog=ref<{sourceId?:string;database?:string;entity?:string}>()
+function openDataCompare(session=activeSession.value,database?:string,entity?:string){
+ if(!session||!compareSupported(session.kind)||!session.connectionId){compareDialog.value={};return}
+ const selected=explorers[session.id]?.selected
+ compareDialog.value={sourceId:session.connectionId,database:database||selected?.database||explorers[session.id]?.catalog?.database,entity:entity||(selected?.kind==='table'||selected?.kind==='collection'?selected.entity:undefined)}
+}
 const migrationDialog=ref<{mode:MigrationMode;sourceId?:string;database?:string;objects?:string[]}>()
 function openMigration(mode:MigrationMode,session=activeSession.value,database?:string,objects?:string[]){
  if(!session||!migrationSupported(session.kind)||!session.connectionId){migrationDialog.value={mode};return}
@@ -581,7 +589,7 @@ onBeforeUnmount(() => { stopResize?.(); window.removeEventListener('pointerdown'
 
 <template>
   <main class="desktop" :style="{ '--sidebar-width': sidebarWidth + 'px' }">
-    <header class="topbar"><div class="brand"><img class="brand-symbol" :src="brandLogo" alt="" draggable="false" aria-hidden="true"/><strong>DB EX</strong><span class="brand-subtitle">DATABASE WORKSPACE</span></div><div class="top-actions"><button class="btn secondary migration-toolbar-button" @click="openMigration('schema')">{{t('结构同步')}}</button><button class="btn secondary migration-toolbar-button" @click="openMigration('structure-data')">{{t('数据传输')}}</button><button class="icon-button preferences-button" :aria-label="t('偏好设置')" :title="t('偏好设置')" @click="preferencesOpen=true">⚙</button></div></header>
+    <header class="topbar"><div class="brand"><img class="brand-symbol" :src="brandLogo" alt="" draggable="false" aria-hidden="true"/><strong>DB EX</strong><span class="brand-subtitle">DATABASE WORKSPACE</span></div><div class="top-actions"><button class="btn secondary migration-toolbar-button" @click="openMigration('schema')">{{t('结构同步')}}</button><button class="btn secondary migration-toolbar-button" @click="openMigration('structure-data')">{{t('数据传输')}}</button><button class="btn secondary compare-toolbar-button" @click="openDataCompare()">{{t('数据比较')}}</button><button class="icon-button preferences-button" :aria-label="t('偏好设置')" :title="t('偏好设置')" @click="preferencesOpen=true">⚙</button></div></header>
     <div class="workspace"><ConnectionSidebar :connections="connections" :sessions="sessions" :current="current" :busy="busy" @refresh="refreshConnections" @create="newConnection" @connect="connectSaved" @activate="current = $event" @disconnect="disconnect" @edit="editConnection" @remove="deleteConnection" @import="importConnections" @export="exportConnections" @appearance="updateAppearance" @resource-menu="(event,id)=>showDbMenu(event,undefined,id)" @refresh-resources="refreshSessionResources">
         <template #resources="{session,grouped}">
           <ConnectionResourceTree :session="session" :state="explorers[session.id]" :active="session.id===current" :busy="busy||sessionBusy(explorers[session.id])" :color="sessionColor(session)" :grouped="grouped" @select="node=>toggleRoot(node,false,session.id)" @menu="(event,node)=>showDbMenu(event,node,session.id)" />
@@ -627,6 +635,7 @@ onBeforeUnmount(() => { stopResize?.(); window.removeEventListener('pointerdown'
       <div class="context-menu-divider"></div><button class="context-action" @click="dbMenuAction('refresh')">{{ t('刷新') }}</button>
       </template>
     </div></Teleport>
+    <DataCompareDialog v-if="compareDialog" :connections="connections" :source-id="compareDialog.sourceId" :database="compareDialog.database" :entity="compareDialog.entity" @close="compareDialog=undefined"/>
     <MigrationDialog v-if="migrationDialog" :connections="connections" :initial-mode="migrationDialog.mode" :source-id="migrationDialog.sourceId" :database="migrationDialog.database" :initial-objects="migrationDialog.objects" @close="migrationDialog=undefined"/>
     <NativeCliDialog v-if="cliDialog&&cliSession" :session="cliSession" :database="cliDialog.database" @close="cliDialog=undefined" @session="updateSession"/>
     <NativeToolDialog v-if="nativeDialog&&nativeSession" :session="nativeSession" :database="nativeDialog.database" :initial-task="nativeDialog.task" :initial-entity="nativeDialog.entity" @close="nativeDialog=undefined" @session="updateSession" @disconnect="removeSession(nativeSession.id);nativeDialog=undefined" />

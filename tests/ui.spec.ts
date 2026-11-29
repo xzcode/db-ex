@@ -7,7 +7,7 @@ async function installBridge(page: Page) {
 
     const calls: Record<string, unknown>[] = []
     const migrationJobs:any[]=[]
-    let fileJob:any=null
+    let fileJob:any=null,compareJob:any=null
     const sessions: Record<string, any> = {}
     const savedObjects: any[] = []
     const additionalDbs: Record<string,string[]> = {}
@@ -34,6 +34,12 @@ async function installBridge(page: Page) {
       windowChrome:localStorage.getItem('mock.window-chrome')==='mac-native-controls'?'mac-native-controls':'native',
       workspaceWindowId:localStorage.getItem('mock.workspace-window')||'primary',
       async newWorkspaceWindow(){calls.push({action:'newWorkspaceWindow'});return true},
+      async closeDataCompare(){calls.push({action:'closeDataCompare'});compareJob=null},
+      async startDataCompare(request:any){calls.push({action:'startDataCompare',request});compareJob={id:'compare-fixture',request,kind:'mysql',state:'running',phase:'source',startedAt:Date.now(),sourceRead:0,targetRead:0,bytesRead:0,keys:['id'],counts:{sourceOnly:0,targetOnly:0,changed:0,same:0}};return structuredClone(compareJob)},
+      async getDataCompare(id:string){if(compareJob?.id!==id)throw Error('missing comparison');if(compareJob.state==='running')Object.assign(compareJob,{state:'completed',phase:'finished',sourceRead:4,targetRead:4,counts:{sourceOnly:1,targetOnly:1,changed:1,same:2}});return structuredClone(compareJob)},
+      async listDataDifferences(id:string,filter:string,offset:number,limit:number){calls.push({action:'listDataDifferences',id,filter,offset,limit});const all=[{id:1,kind:'changed',key:'{"id":"9223372036854775807"}'},{id:2,kind:'source-only',key:'{"id":2}'},{id:3,kind:'target-only',key:'{"id":3}'}];const items=filter==='all'?all:all.filter(v=>v.kind===filter);return {items:items.slice(offset,offset+limit),total:items.length,offset,limit}},
+      async getDataDifference(id:string,recordId:number){calls.push({action:'getDataDifference',id,recordId});return {id:recordId,kind:'changed',key:'{"id":"9223372036854775807"}',source:'{"name":"source"}',target:'{"name":"target"}',sourceTruncated:false,targetTruncated:false,changedFields:['name']}},
+      async cancelDataCompare(id:string){if(compareJob?.id===id)compareJob.state='cancelled'},
       async migrationCatalog(id:string,database?:string){
         calls.push({action:'migrationCatalog',id,database})
         return {kind:id==='mongo'?'mongodb':'mysql',databases:id==='sql2'?['other']:['app'],...(database?{objects:id==='mongo'?[{name:'users',type:'collection',engine:'MongoDB'},{name:'audit',type:'collection',engine:'MongoDB'}]:[{name:'users',type:'BASE TABLE',engine:'InnoDB'},{name:'audit',type:'BASE TABLE',engine:'InnoDB'},{name:'user_view',type:'VIEW'}]}:{})}
@@ -988,7 +994,8 @@ test('MariaDB has its own connection form, persisted settings and backup tools',
 
 test('top toolbar exposes migration tools and settings; language, theme and connection creation stay centralized',async({page})=>{
  const toolbar=page.locator('.top-actions')
- await expect(toolbar.locator(':scope > *')).toHaveCount(3)
+ await expect(toolbar.locator(':scope > *')).toHaveCount(4)
+ await expect(toolbar.getByRole('button',{name:'数据比较',exact:true})).toBeVisible()
  await expect(toolbar.getByRole('button',{name:'结构同步',exact:true})).toBeVisible()
  await expect(toolbar.getByRole('button',{name:'数据传输',exact:true})).toBeVisible()
  await expect(toolbar.getByRole('button',{name:'偏好设置',exact:true})).toBeVisible()
@@ -1140,7 +1147,7 @@ test('macOS integrated title bar reserves native controls and keeps preferences 
    return {bar:css(el),controls:css(el,'::before'),settings:css(el.querySelector('.preferences-button')!)}
  })
  expect(regions).toEqual({bar:'drag',controls:'no-drag',settings:'no-drag'})
- await expect(bar.locator('.top-actions > *')).toHaveCount(3)
+ await expect(bar.locator('.top-actions > *')).toHaveCount(4)
  await expect(bar.locator('.migration-toolbar-button')).toHaveCount(2)
  const layout=await bar.evaluate(el=>({brand:el.querySelector('.brand')!.getBoundingClientRect().left,bar:el.getBoundingClientRect().left}))
  expect(layout.brand-layout.bar).toBeGreaterThanOrEqual(100)
@@ -1148,11 +1155,13 @@ test('macOS integrated title bar reserves native controls and keeps preferences 
  const prefs=page.getByRole('dialog',{name:'偏好设置'})
  await prefs.locator('[data-preference="theme"]').selectOption('light')
  await prefs.locator('[data-action="save-preferences"]').click()
+ await expect(prefs).not.toBeVisible()
  await expect(root).toHaveAttribute('data-theme','light')
  await expect(bar).toHaveCSS('background-color','rgb(232, 237, 244)')
  await settings.click()
  await prefs.locator('[data-preference="theme"]').selectOption('dark')
  await prefs.locator('[data-action="save-preferences"]').click()
+ await expect(prefs).not.toBeVisible()
  await expect(bar).toHaveCSS('background-color','rgb(36, 43, 54)')
  // Physical left reservation must remain valid when locale direction is RTL.
  await page.evaluate(()=>document.documentElement.dir='rtl')
@@ -1468,6 +1477,29 @@ test('shared preferences update other workspaces without reloading',async({page}
  await expect(page.locator('html')).toHaveAttribute('data-theme','light')
 })
 
+
+test('M13 data comparison selects explicit objects, filters differences and shows read-only details',async({page})=>{
+ await page.getByRole('button',{name:'数据比较',exact:true}).click()
+ const dialog=page.getByRole('dialog',{name:'数据差异比较'})
+ await expect(dialog.getByRole('button',{name:'开始比较',exact:true})).toBeDisabled()
+ await dialog.getByLabel('源连接',{exact:true}).selectOption('sql')
+ await dialog.getByLabel('源数据库',{exact:true}).selectOption('app')
+ await dialog.getByLabel('源对象',{exact:true}).selectOption('users')
+ await dialog.getByLabel('目标连接',{exact:true}).selectOption('sql2')
+ await dialog.getByLabel('目标数据库',{exact:true}).selectOption('other')
+ await dialog.getByLabel('目标对象',{exact:true}).selectOption('audit')
+ await dialog.getByRole('button',{name:'开始比较',exact:true}).click()
+ await expect(dialog.locator('.compare-table tbody tr')).toHaveCount(3)
+ await dialog.locator('.compare-counts button').filter({hasText:'内容不同'}).click()
+ await expect(dialog.locator('.compare-table tbody tr')).toHaveCount(1)
+ await dialog.locator('.compare-table tbody tr').click()
+ await expect(dialog.locator('.compare-detail pre').first()).toContainText('source')
+ await expect(dialog.locator('.compare-detail pre').last()).toContainText('target')
+ await expect(dialog.locator('.compare-detail-heading')).toContainText('name')
+ await expect.poll(()=>page.evaluate(()=>((window as any).__dbexCalls as any[]).filter(c=>c.action==='startDataCompare').at(-1)?.request)).toEqual({source:{connectionId:'sql',database:'app',entity:'users'},target:{connectionId:'sql2',database:'other',entity:'audit'}})
+ await dialog.getByRole('button',{name:'关闭',exact:true}).last().click()
+ await expect(dialog).toHaveCount(0)
+})
 
 test('M12 structure sync previews safe DDL and excludes manual or target-only steps',async({page})=>{
  await page.getByRole('button',{name:'结构同步',exact:true}).click()

@@ -344,3 +344,22 @@ for scope, actual local evidence and limitations.
   baseline, packaged migration preview/template persistence acceptance,
   and immutable release publication gated on all 26 integrated/native,
   compatibility and M12 specialist jobs on the exact master release SHA.
+
+### M12.8 release complete
+
+The v1.1.0 stable release is published on exact commit `09e6100`.
+All 26 master acceptance jobs passed (4 integrated/native, 15 compatibility
+including upgrades from the published v1.0.0, 7 M12 specialist). Five native
+installers and three SHA-256 manifests were published and verified. See
+[M12 release evidence](M12_MIGRATION.md). M12 is complete within its documented
+scope; keep v1.1.0 immutable.
+
+### M13 — row-level data comparison and synchronization
+
+First independent development batch: six-engine read-only data comparison,
+explicit source and target, unique typed comparison keys, encrypted disk-backed
+difference index, progress/cancellation, paged difference review and side-by-side
+record previews. The six native engines passed local isolated-server fixtures.
+[M13 scope, evidence and remaining work](M13_DATA_COMPARE.md). Write-back,
+conflict-safe synchronization, multi-object plans and final release acceptance
+remain open. No M13 feature has been released.

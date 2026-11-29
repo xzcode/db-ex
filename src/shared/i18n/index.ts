@@ -1,3 +1,4 @@
+import {compareTraditional,compareEntryCatalogs} from './catalog-data-compare'
 import {qRefinementTraditional,qFollowupTraditional} from './catalog-q-refinement'
 import {queryRefinementCatalogs} from './catalog-query-refinement'
 import { migrationCatalogs } from './catalog-migration'
@@ -118,28 +119,28 @@ export function resolveLocale(preference: LanguagePreference, systemLanguage: st
 }
 export const catalogs: Readonly<Record<Locale, Readonly<Record<string, string>>>> = {
   'zh-CN': {}, en,
-  'zh-TW': { ...zh_TW, ...connectionCatalogs['zh-TW'], ...indexHelpCatalogs['zh-TW'], ...navigationCatalogs['zh-TW'], ...queryEditorCatalogs['zh-TW'], ...gridEditCatalogs['zh-TW'], ...clickHouseManagementCatalogs['zh-TW'], ...migrationCatalogs['zh-TW'], ...uiRefinementCatalogs['zh-TW'], ...queryRefinementCatalogs['zh-TW'], ...qRefinementTraditional, ...qFollowupTraditional },
-  'ja': { ...ja, ...connectionCatalogs['ja'], ...indexHelpCatalogs['ja'], ...navigationCatalogs['ja'], ...queryEditorCatalogs['ja'], ...gridEditCatalogs['ja'], ...clickHouseManagementCatalogs['ja'], ...migrationCatalogs['ja'], ...uiRefinementCatalogs['ja'] },
-  'ko': { ...ko, ...connectionCatalogs['ko'], ...indexHelpCatalogs['ko'], ...navigationCatalogs['ko'], ...queryEditorCatalogs['ko'], ...gridEditCatalogs['ko'], ...clickHouseManagementCatalogs['ko'], ...migrationCatalogs['ko'], ...uiRefinementCatalogs['ko'] },
-  'de': { ...de, ...connectionCatalogs['de'], ...indexHelpCatalogs['de'], ...navigationCatalogs['de'], ...queryEditorCatalogs['de'], ...gridEditCatalogs['de'], ...clickHouseManagementCatalogs['de'], ...migrationCatalogs['de'], ...uiRefinementCatalogs['de'] },
-  'fr': { ...fr, ...connectionCatalogs['fr'], ...indexHelpCatalogs['fr'], ...navigationCatalogs['fr'], ...queryEditorCatalogs['fr'], ...gridEditCatalogs['fr'], ...clickHouseManagementCatalogs['fr'], ...migrationCatalogs['fr'], ...uiRefinementCatalogs['fr'] },
-  'es': { ...es, ...connectionCatalogs['es'], ...indexHelpCatalogs['es'], ...navigationCatalogs['es'], ...queryEditorCatalogs['es'], ...gridEditCatalogs['es'], ...clickHouseManagementCatalogs['es'], ...migrationCatalogs['es'], ...uiRefinementCatalogs['es'] },
-  'pt-BR': { ...pt_BR, ...connectionCatalogs['pt-BR'], ...indexHelpCatalogs['pt-BR'], ...navigationCatalogs['pt-BR'], ...queryEditorCatalogs['pt-BR'], ...gridEditCatalogs['pt-BR'], ...clickHouseManagementCatalogs['pt-BR'], ...migrationCatalogs['pt-BR'], ...uiRefinementCatalogs['pt-BR'] },
-  'ru': { ...ru, ...connectionCatalogs['ru'], ...indexHelpCatalogs['ru'], ...navigationCatalogs['ru'], ...queryEditorCatalogs['ru'], ...gridEditCatalogs['ru'], ...clickHouseManagementCatalogs['ru'], ...migrationCatalogs['ru'], ...uiRefinementCatalogs['ru'] },
-  'it': { ...it, ...connectionCatalogs['it'], ...indexHelpCatalogs['it'], ...navigationCatalogs['it'], ...queryEditorCatalogs['it'], ...gridEditCatalogs['it'], ...clickHouseManagementCatalogs['it'], ...migrationCatalogs['it'], ...uiRefinementCatalogs['it'] },
-  'ar': { ...ar, ...connectionCatalogs['ar'], ...indexHelpCatalogs['ar'], ...navigationCatalogs['ar'], ...queryEditorCatalogs['ar'], ...gridEditCatalogs['ar'], ...clickHouseManagementCatalogs['ar'], ...migrationCatalogs['ar'], ...uiRefinementCatalogs['ar'] },
-  'hi': { ...hi, ...connectionCatalogs['hi'], ...indexHelpCatalogs['hi'], ...navigationCatalogs['hi'], ...queryEditorCatalogs['hi'], ...gridEditCatalogs['hi'], ...clickHouseManagementCatalogs['hi'], ...migrationCatalogs['hi'], ...uiRefinementCatalogs['hi'] },
-  'id': { ...id, ...connectionCatalogs['id'], ...indexHelpCatalogs['id'], ...navigationCatalogs['id'], ...queryEditorCatalogs['id'], ...gridEditCatalogs['id'], ...clickHouseManagementCatalogs['id'], ...migrationCatalogs['id'], ...uiRefinementCatalogs['id'] }
+  'zh-TW': { ...zh_TW, ...connectionCatalogs['zh-TW'], ...indexHelpCatalogs['zh-TW'], ...navigationCatalogs['zh-TW'], ...queryEditorCatalogs['zh-TW'], ...gridEditCatalogs['zh-TW'], ...clickHouseManagementCatalogs['zh-TW'], ...migrationCatalogs['zh-TW'], ...uiRefinementCatalogs['zh-TW'], ...queryRefinementCatalogs['zh-TW'], ...qRefinementTraditional, ...qFollowupTraditional,...compareTraditional },
+  'ja': { ...ja, ...connectionCatalogs['ja'], ...indexHelpCatalogs['ja'], ...navigationCatalogs['ja'], ...queryEditorCatalogs['ja'], ...gridEditCatalogs['ja'], ...clickHouseManagementCatalogs['ja'], ...migrationCatalogs['ja'], ...uiRefinementCatalogs['ja'], ...compareEntryCatalogs['ja'] },
+  'ko': { ...ko, ...connectionCatalogs['ko'], ...indexHelpCatalogs['ko'], ...navigationCatalogs['ko'], ...queryEditorCatalogs['ko'], ...gridEditCatalogs['ko'], ...clickHouseManagementCatalogs['ko'], ...migrationCatalogs['ko'], ...uiRefinementCatalogs['ko'], ...compareEntryCatalogs['ko'] },
+  'de': { ...de, ...connectionCatalogs['de'], ...indexHelpCatalogs['de'], ...navigationCatalogs['de'], ...queryEditorCatalogs['de'], ...gridEditCatalogs['de'], ...clickHouseManagementCatalogs['de'], ...migrationCatalogs['de'], ...uiRefinementCatalogs['de'], ...compareEntryCatalogs['de'] },
+  'fr': { ...fr, ...connectionCatalogs['fr'], ...indexHelpCatalogs['fr'], ...navigationCatalogs['fr'], ...queryEditorCatalogs['fr'], ...gridEditCatalogs['fr'], ...clickHouseManagementCatalogs['fr'], ...migrationCatalogs['fr'], ...uiRefinementCatalogs['fr'], ...compareEntryCatalogs['fr'] },
+  'es': { ...es, ...connectionCatalogs['es'], ...indexHelpCatalogs['es'], ...navigationCatalogs['es'], ...queryEditorCatalogs['es'], ...gridEditCatalogs['es'], ...clickHouseManagementCatalogs['es'], ...migrationCatalogs['es'], ...uiRefinementCatalogs['es'], ...compareEntryCatalogs['es'] },
+  'pt-BR': { ...pt_BR, ...connectionCatalogs['pt-BR'], ...indexHelpCatalogs['pt-BR'], ...navigationCatalogs['pt-BR'], ...queryEditorCatalogs['pt-BR'], ...gridEditCatalogs['pt-BR'], ...clickHouseManagementCatalogs['pt-BR'], ...migrationCatalogs['pt-BR'], ...uiRefinementCatalogs['pt-BR'], ...compareEntryCatalogs['pt-BR'] },
+  'ru': { ...ru, ...connectionCatalogs['ru'], ...indexHelpCatalogs['ru'], ...navigationCatalogs['ru'], ...queryEditorCatalogs['ru'], ...gridEditCatalogs['ru'], ...clickHouseManagementCatalogs['ru'], ...migrationCatalogs['ru'], ...uiRefinementCatalogs['ru'], ...compareEntryCatalogs['ru'] },
+  'it': { ...it, ...connectionCatalogs['it'], ...indexHelpCatalogs['it'], ...navigationCatalogs['it'], ...queryEditorCatalogs['it'], ...gridEditCatalogs['it'], ...clickHouseManagementCatalogs['it'], ...migrationCatalogs['it'], ...uiRefinementCatalogs['it'], ...compareEntryCatalogs['it'] },
+  'ar': { ...ar, ...connectionCatalogs['ar'], ...indexHelpCatalogs['ar'], ...navigationCatalogs['ar'], ...queryEditorCatalogs['ar'], ...gridEditCatalogs['ar'], ...clickHouseManagementCatalogs['ar'], ...migrationCatalogs['ar'], ...uiRefinementCatalogs['ar'], ...compareEntryCatalogs['ar'] },
+  'hi': { ...hi, ...connectionCatalogs['hi'], ...indexHelpCatalogs['hi'], ...navigationCatalogs['hi'], ...queryEditorCatalogs['hi'], ...gridEditCatalogs['hi'], ...clickHouseManagementCatalogs['hi'], ...migrationCatalogs['hi'], ...uiRefinementCatalogs['hi'], ...compareEntryCatalogs['hi'] },
+  'id': { ...id, ...connectionCatalogs['id'], ...indexHelpCatalogs['id'], ...navigationCatalogs['id'], ...queryEditorCatalogs['id'], ...gridEditCatalogs['id'], ...clickHouseManagementCatalogs['id'], ...migrationCatalogs['id'], ...uiRefinementCatalogs['id'], ...compareEntryCatalogs['id'] }
 }
 export function translate(locale: Locale, key: string, values: readonly unknown[] = []): string {
   const catalog = catalogs[locale]
   // English is the international fallback for uncommon, not-yet-localized
   // diagnostics. Simplified Chinese uses the original source message.
-  const pattern = locale === 'zh-CN' ? key : Object.hasOwn(catalog, key) ? catalog[key]! : Object.hasOwn(en, key) ? en[key]! : key
+  const pattern = locale === 'zh-CN' ? key : Object.hasOwn(catalog, key) ? catalog[key]! : Object.hasOwn(catalogs.en, key) ? catalogs.en[key]! : key
   return pattern.replace(/\{(\d+)\}/g, (all, index) => Number(index) < values.length ? String(values[Number(index)]) : all)
 }
 const escaped = (text: string): string => text.replace(/[.*+?^$\{\}()|[\]\\]/g, '\\$&')
-const dynamic = Object.keys(en).filter(key => /\{\d+\}/.test(key)).map(key => {
+const dynamic = Object.keys(catalogs.en).filter(key => /\{\d+\}/.test(key)).map(key => {
   const indexes: number[] = []
   const regex = key.split(/(\{\d+\})/).map(part => {
     if (!/^\{\d+\}$/.test(part)) return escaped(part)
@@ -156,7 +157,7 @@ export function localizeMessage(locale: Locale, input: string): string {
   if (locale === 'zh-CN' || !input || !cjk.test(input)) return input
   // Electron adds an IPC wrapper. Keep stable error codes and localized details.
   const text = input.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, '').replace(/^Error:\s*/, '')
-  if (Object.hasOwn(en, text)) return translate(locale, text)
+  if (Object.hasOwn(catalogs.en, text)) return translate(locale, text)
   for (const suffix of [historySuffix, txSuffix]) if (text.endsWith(suffix)) return localizeMessage(locale, text.slice(0, -suffix.length)) + translate(locale, suffix)
   for (const { key, indexes, regex } of dynamic) {
     const match = regex.exec(text)

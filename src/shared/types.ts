@@ -244,6 +244,12 @@ export interface DbExAPI {
   exportFileTransferReport(id:string):Promise<boolean>
   getFileTransferJob():Promise<import('./file-transfer').FileTransferJob|null>
   cancelFileTransfer(id:string):Promise<void>
+  startDataCompare(request:import('./data-compare').CompareRequest):Promise<import('./data-compare').CompareJob>
+  getDataCompare(id:string):Promise<import('./data-compare').CompareJob>
+  listDataDifferences(id:string,filter:import('./data-compare').CompareFilter,offset:number,limit:number):Promise<import('./data-compare').ComparePage>
+  getDataDifference(id:string,recordId:number):Promise<import('./data-compare').CompareDetail>
+  cancelDataCompare(id:string):Promise<void>
+  closeDataCompare():Promise<void>
   migrationFields(id:string,database:string,name:string):Promise<import('./migration').MigrationField[]>
   listMigrationTemplates():Promise<import('./migration').MigrationTemplate[]>
   saveMigrationTemplate(input:{name:string;request:import('./migration').MigrationRequest},id?:string):Promise<import('./migration').MigrationTemplate>
