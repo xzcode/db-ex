@@ -5,10 +5,11 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {setImmediate as yieldNow} from 'node:timers/promises'
 import {newCompareCounts,type CompareCounts,type CompareKind,type CompareFilter,type ComparePage,type CompareDetail} from '../../shared/data-compare'
+import type {StoredCompareRecord,SyncDifference} from './sync-record'
 import {requireActive} from '../migration/endpoint'
 
-export interface CompareRecord{key:unknown;keyBytes?:Buffer;value:Record<string,unknown>;valueBytes?:Buffer}
-type Payload={key:unknown;value:Record<string,unknown>}
+export interface CompareRecord{key:unknown;keyBytes?:Buffer;value:Record<string,unknown>;valueBytes?:Buffer;rawBson?:string}
+type Payload=StoredCompareRecord
 const encode=(value:unknown)=>Buffer.from(JSON.stringify(value))
 const preview=(value:unknown,limit:number)=>{
  const text=JSON.stringify(value,null,2)
@@ -69,7 +70,7 @@ export class CompareLedger{
    if(scanDuplicate&&prior.hash===hash)return {accepted:false,bytes:0}
    throw Error('DATA_COMPARE: 比较键重复或扫描过程中数据发生变化')
   }
-  const payload=this.seal({key:record.key,value:record.value}),keyPreview=this.seal((()=>{const p=preview(record.key,512);return p.text+(p.truncated?"…":"")})())
+  const payload=this.seal({key:record.key,value:record.value,...(record.rawBson?{rawBson:record.rawBson}:{})}),keyPreview=this.seal((()=>{const p=preview(record.key,512);return p.text+(p.truncated?"…":"")})())
   this.begin()
   this.insertRow.run(side,key,hash,keyPreview,payload)
   if(side===1){
@@ -106,6 +107,32 @@ export class CompareLedger{
   const selected=filter==='all'?this.db.prepare('SELECT id,kind,key FROM differences ORDER BY id LIMIT ? OFFSET ?').all(limit,offset):this.db.prepare('SELECT id,kind,key FROM differences WHERE kind=? ORDER BY id LIMIT ? OFFSET ?').all(filter,limit,offset)
   const total=filter==='all'?this.counts.sourceOnly+this.counts.targetOnly+this.counts.changed:this.counts[diffKind(filter)]
   return {offset,limit,total,items:(selected as {id:number;kind:CompareKind;key:string}[]).map(row=>({id:row.id,kind:row.kind,key:this.keyPreview(row.key)}))}
+ }
+ selection(kinds:CompareKind[],ids?:number[]){
+  const counts={sourceOnly:0,targetOnly:0,changed:0,same:0}
+  if(ids){
+   const find=this.db.prepare('SELECT kind FROM differences WHERE id=?')
+   for(const id of ids){const row=find.get(id) as {kind:CompareKind}|undefined;if(!row||!kinds.includes(row.kind))throw Error('DATA_SYNC: 差异选择无效');counts[diffKind(row.kind)]++}
+  }else for(const kind of kinds)counts[diffKind(kind)]=this.counts[diffKind(kind)]
+  return counts
+ }
+ async *selected(kinds:CompareKind[],ids:number[]|undefined,signal:AbortSignal):AsyncIterable<SyncDifference>{
+  const select=this.db.prepare('SELECT id,kind,key FROM differences WHERE id=?')
+  const batch=this.db.prepare('SELECT id,kind,key FROM differences WHERE id>? ORDER BY id LIMIT 300')
+  let after=0,index=0
+  for(;;){
+   requireActive(signal)
+   const rows=(ids?ids.slice(index,index+300).map(id=>select.get(id)):batch.all(after)) as {id:number;kind:CompareKind;key:string}[]
+   if(!rows.length)break
+   for(const row of rows){
+    requireActive(signal)
+    if(!row)throw Error('DATA_SYNC: 差异选择无效')
+    after=row.id;index++
+    if(!kinds.includes(row.kind))continue
+    yield {id:row.id,kind:row.kind,source:this.entry(0,row.key),target:this.entry(1,row.key)}
+   }
+   await yieldNow()
+  }
  }
  detail(id:number):CompareDetail{
   if(this.disposed||!Number.isSafeInteger(id)||id<1)throw Error('DATA_COMPARE: 比较结果不存在')

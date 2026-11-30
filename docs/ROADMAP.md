@@ -363,3 +363,15 @@ record previews. The six native engines passed local isolated-server fixtures.
 [M13 scope, evidence and remaining work](M13_DATA_COMPARE.md). Write-back,
 conflict-safe synchronization, multi-object plans and final release acceptance
 remain open. No M13 feature has been released.
+
+### M13 final functional candidate (v1.2.0)
+
+Implemented M13.1–M13.4 in the documented safe scope: native six-engine
+comparison, immutable selected-difference multi-object plans, transactional
+SQL-family/SQLite apply, typed MongoDB CAS and atomic Redis CAS, batch queue,
+encrypted presets/history and full JSONL review export. ClickHouse automatic
+row mutation remains explicitly manual-review only because atomic conflict
+checks cannot be guaranteed. M13.5 exact-candidate remote and release
+acceptance is pending; published v1.1.0 is unchanged. The Linux native
+upgrade from the real v1.1.0 DEB passed. See [M13](M13_DATA_COMPARE.md) for
+details, real test evidence and limits.

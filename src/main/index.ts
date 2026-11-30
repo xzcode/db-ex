@@ -11,6 +11,10 @@ import { readFile, stat, writeFile, mkdir, mkdtemp, rm, chmod } from 'node:fs/pr
 import { pathToFileURL } from 'node:url'
 import type { ConnectionConfig, DatabaseOperation, FileImport, QuerySnippet } from '../shared/types'
 import { ConnectionStore } from './connections/store'
+import {SyncHistory} from './data-compare/sync-history'
+import {ComparePresetStore} from './storage/compare-presets'
+import type {ComparePreset,SyncJob} from '../shared/data-compare'
+import {connectionDisplayEndpoint} from '../shared/connection-form'
 import {DataCompareService} from './data-compare/service'
 import {MigrationService} from './migration/service'
 import {FileTransferService} from './file-transfer/service'
@@ -52,10 +56,18 @@ const migrationTemplates=new MigrationTemplateStore({
  async read(){const f=await readJson<{version:number;encrypted:string}>('migration-templates.secure.json');if(!f)return [];if(f.version!==1||typeof f.encrypted!=='string')throw Error('MIGRATION_TEMPLATE: 迁移配置无效');return decrypt<MigrationTemplate[]>(f.encrypted)},
  write:values=>writeJson('migration-templates.secure.json',{version:1,encrypted:encrypt(values)})
 },request=>migrations.validateRequest(request))
+const syncHistory=new SyncHistory({
+ async read(){const f=await readJson<{version:number;encrypted:string}>('compare-sync-history.secure.json');if(!f)return [];if(f.version!==1||typeof f.encrypted!=='string')throw Error('DATA_SYNC: 同步历史不可用');return decrypt<SyncJob[]>(f.encrypted)},
+ write:values=>writeJson('compare-sync-history.secure.json',{version:1,encrypted:encrypt(values)})
+})
+const comparePresets=new ComparePresetStore({
+ async read(){const f=await readJson<{version:number;encrypted:string}>('compare-presets.secure.json');if(!f)return [];if(f.version!==1||typeof f.encrypted!=='string')throw Error('DATA_COMPARE: 比较配置无效');return decrypt<ComparePreset[]>(f.encrypted)},
+ write:values=>writeJson('compare-presets.secure.json',{version:1,encrypted:encrypt(values)})
+})
 const comparisons=new DataCompareService(id=>store.get(id),modulePath=>{
  const child=utilityProcess.fork(modulePath,[],{stdio:'ignore',serviceName:'DB EX SQLite comparison'})
  return {send:message=>child.postMessage(message),onMessage:callback=>{child.on('message',callback)},onExit:callback=>{child.once('exit',callback)},onError:callback=>{child.on('error',callback)},kill:()=>{child.kill()}}
-},app.isPackaged?join(process.resourcesPath,'app.asar.unpacked','dist-electron','sqlite-worker.cjs'):join(__dirname,'sqlite-worker.cjs'))
+},app.isPackaged?join(process.resourcesPath,'app.asar.unpacked','dist-electron','sqlite-worker.cjs'):join(__dirname,'sqlite-worker.cjs'),syncHistory)
 const fileTransfers=new FileTransferService(modulePath=>{
  const child=utilityProcess.fork(modulePath,[],{stdio:'ignore',serviceName:'DB EX file transfer'})
  return {send:message=>child.postMessage(message),onMessage:callback=>{child.on('message',callback)},onExit:callback=>{child.once('exit',callback)},onError:callback=>{child.on('error',callback)},kill:()=>{child.kill()}}
@@ -218,6 +230,36 @@ function registerIpc(): void {
     return fileTransfers.start(owner,id,request,output,work=>sessions.external(id,writing,work))
   }))
   ipcMain.handle('compare:start',handler((win,request:unknown)=>comparisons.start(win.webContents.id,request)))
+  ipcMain.handle('compare:start-batch',handler((win,requests:unknown)=>comparisons.startBatch(win.webContents.id,requests)))
+  ipcMain.handle('compare:list',handler(win=>comparisons.list(win.webContents.id)))
+  ipcMain.handle('compare:plan',handler((win,input:unknown)=>comparisons.prepare(win.webContents.id,input)))
+  ipcMain.handle('compare:apply',handler(async(win,id:unknown)=>{
+   const owner=win.webContents.id,plan=comparisons.confirmation(owner,id)
+   const describe=(location:import('../shared/data-compare').CompareLocation)=>{
+    const config=store.get(location.connectionId),endpoint=connectionDisplayEndpoint(config)
+    return config.name+' · '+endpoint.host+':'+endpoint.port+' / '+location.database+(location.entity?' / '+location.entity:'')
+   }
+   const summary=plan.entries.map(e=>describe(e.request.source)+' → '+describe(e.request.target)+(e.request.redisPattern?' · '+e.request.redisPattern:'')+' · '+e.counts.sourceOnly+'/'+e.counts.changed+'/'+e.counts.targetOnly)
+   await confirm(win,tr('确认执行差异同步？'),tr('新增')+': '+plan.counts.sourceOnly+'\n'+tr('更新')+': '+plan.counts.changed+'\n'+tr('删除')+': '+plan.counts.targetOnly+'\n\n'+summary.slice(0,12).join('\n')+(summary.length>12?'\n'+tr('完整对象范围见同步计划')+' ('+summary.length+')':'')+'\n\n'+tr('目标记录将重新校验。关系型目标按对象事务提交；其他引擎可能部分提交。删除仅作用于已选差异。'))
+   if(!windows.has(owner)||quitting)throw Error('SESSION_CLOSED: 会话已关闭，请重新连接')
+   return comparisons.apply(owner,id)
+  }))
+  ipcMain.handle('compare:sync-status',handler((win,id:unknown)=>comparisons.syncStatus(win.webContents.id,id)))
+  ipcMain.handle('compare:sync-cancel',handler((win,id:unknown)=>comparisons.cancelSync(win.webContents.id,id)))
+  ipcMain.handle('compare:history',handler(()=>comparisons.syncHistory()))
+  ipcMain.handle('compare:history-remove',handler((_win,id:unknown)=>comparisons.removeSyncHistory(id)))
+  ipcMain.handle('compare:presets',handler(()=>comparePresets.list()))
+  ipcMain.handle('compare:preset-save',handler((_win,input:unknown,id?:string)=>comparePresets.save(input,id)))
+  ipcMain.handle('compare:preset-remove',handler((_win,id:unknown)=>comparePresets.remove(id)))
+  ipcMain.handle('compare:export-plan',handler(async(win,id:unknown)=>{
+   const owner=win.webContents.id
+   await confirm(win,'确认导出差异计划？',tr('审核文件包含完整记录与目标范围，请妥善保管；不会执行写入。'))
+   const result=await dialog.showSaveDialog(win,{defaultPath:'db-ex-difference-review.jsonl',filters:[{name:'JSONL',extensions:['jsonl']}]})
+   if(result.canceled||!result.filePath)return false
+   if(!windows.has(owner)||quitting)throw Error('SESSION_CLOSED: 会话已关闭，请重新连接')
+   return comparisons.exportPlan(owner,id,result.filePath)
+  }))
+
   ipcMain.handle('compare:status',handler((win,id:unknown)=>comparisons.status(win.webContents.id,id)))
   ipcMain.handle('compare:page',handler((win,id:unknown,filter:import('../shared/data-compare').CompareFilter,offset:number,limit:number)=>comparisons.page(win.webContents.id,id,filter,offset,limit)))
   ipcMain.handle('compare:detail',handler((win,id:unknown,recordId:number)=>comparisons.detail(win.webContents.id,id,recordId)))
@@ -535,6 +577,7 @@ app.whenReady().then(async () => {
   // Keep ordinary browsing available if history is damaged; migration
   // tasks fail before writes when their journal cannot initialize.
   await migrations.init().catch(()=>{})
+  await syncHistory.init().catch(()=>{})
   // Preferences are optional; a corrupt preferences file must not prevent opening existing connections.
   await initNativePreferences().catch(()=>{})
   savedWindows=normalizeWorkspaceWindows(await readJson('workspace-windows.json').catch(()=>undefined))

@@ -61,3 +61,43 @@ test('comparison UI and diagnostics have English fallback and Traditional Chines
  assert.equal(translate('de','开始比较'),'Start comparison')
  assert.equal(localizeMessage('en','DATA_COMPARE: 比较键不能为空'),'DATA_COMPARE: Comparison keys cannot be null.')
 })
+
+test('batch and immutable plan selection reject duplicate objects, kinds and IDs',async()=>{
+ const {normalizeCompareBatch,normalizeSyncRequest}=await import('../src/shared/data-compare')
+ const id='12345678-1234-4123-8123-123456789012'
+ const request={source,target}
+ assert.deepEqual(normalizeCompareBatch([request]),[request])
+ assert.throws(()=>normalizeCompareBatch([request,request]),/DATA_COMPARE/)
+ const plan=normalizeSyncRequest({selections:[{comparisonId:id,kinds:['changed'],ids:[3,1,2]}]})
+ assert.deepEqual(plan.selections[0]?.ids,[1,2,3])
+ assert.throws(()=>normalizeSyncRequest({selections:[{comparisonId:id,kinds:['changed'],ids:[1,1]}]}),/DATA_SYNC/)
+ assert.throws(()=>normalizeSyncRequest({selections:[{comparisonId:id,kinds:['changed','changed']}]}),/DATA_SYNC/)
+})
+test('named comparison presets preserve batch requests without storing unrelated credentials',async()=>{
+ const {ComparePresetStore}=await import('../src/main/storage/compare-presets')
+ let stored:import('../src/shared/data-compare').ComparePreset[]=[]
+ const io={async read(){return structuredClone(stored)},async write(values:typeof stored){stored=structuredClone(values)}}
+ const presets=new ComparePresetStore(io),requests=[{source:{...source,password:'do-not-store'},target}]
+ const first=await presets.save({name:'Batch 1',requests,password:'do-not-store'})
+ const second=await presets.save({name:'Batch 2',requests})
+ assert.equal((await presets.list()).length,2);assert(!JSON.stringify(stored).includes('do-not-store'))
+ await assert.rejects(presets.save({name:'batch 1',requests}),/DATA_COMPARE/)
+ const updated=await presets.save({name:'Updated',requests},first.id)
+ assert.equal(updated.id,first.id)
+ await presets.remove(second.id)
+ assert.deepEqual(await new ComparePresetStore(io).list(),[updated])
+})
+test('Mongo atomic guard keeps nested numeric types and rejects unsafe BSON representations',async()=>{
+ const {BSON}=await import('mongodb'),{bsonExactFilter,bsonRecord,bsonDocument,sameRecord}=await import('../src/main/data-compare/sync-record')
+ const id=new BSON.ObjectId('64b000000000000000000001')
+ const doc={_id:id,nested:[{v:new BSON.Int32(7)},BSON.Long.fromString('7')],d:BSON.Decimal128.fromString('1.2300')}
+ const filter=bsonExactFilter(doc),json=JSON.stringify(filter)
+ assert(json.includes('"int"'));assert(json.includes('"long"'));assert(json.includes('"decimal"'));assert(json.includes('1.2300'))
+ const raw=Buffer.from(BSON.serialize(doc)),stored=bsonRecord(raw)
+ assert(Buffer.from(BSON.serialize(bsonDocument(stored))).equals(raw))
+ assert(sameRecord(stored,bsonRecord(raw)))
+ const changed=bsonRecord(Buffer.from(BSON.serialize({...doc,nested:[{v:BSON.Long.fromString('7')},BSON.Long.fromString('7')]})))
+ assert(!sameRecord(stored,changed))
+ assert.throws(()=>bsonExactFilter({_id:id,v:new BSON.Double(-0)}),/DATA_SYNC/)
+ assert.throws(()=>bsonExactFilter({_id:id,v:new BSON.BSONRegExp('x')}),/DATA_SYNC/)
+})

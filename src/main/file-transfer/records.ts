@@ -1,3 +1,4 @@
+import {canonicalBinary} from './sql-values'
 import {open,type FileHandle} from 'node:fs/promises'
 import type {DataFileFormat,DataFileEncoding,FieldMapping,FileTransferRequest} from '../../shared/file-transfer'
 import {dataFileName} from '../../shared/file-transfer'
@@ -109,7 +110,8 @@ export async function inspectFile(path:string,format:DataFileFormat,delimiter:st
   return {identity:identity(stat),fields:[...fields],sample,...selection,previewError}
  }finally{try{await workbook?.close()}finally{await file.close()}}
 }
-function canonicalBinary(value:string){if(!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value))throw invalid();return value}
+// Scalar codecs live in a dependency-free module for packaged SQLite workers.
+
 export function mappedValue(value:unknown,conversion:FieldMapping['conversion'],mongo:boolean):unknown{
  if(value===null)return null
  if(conversion==='auto')return value
@@ -144,22 +146,7 @@ export function mapRecord(row:Record<string,unknown>,request:FileTransferRequest
  if(!Object.keys(out).length)throw invalid()
  return out
 }
-export function sqlFileValue(value:unknown):string|number|null|Buffer|bigint{
- if(value===null||typeof value==='string')return value
- if(typeof value==='boolean')return value?1:0
- if(typeof value==='number'&&Number.isFinite(value)&&(!Number.isInteger(value)||Number.isSafeInteger(value)))return value
- if(value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===1){
-  const v=value as Record<string,unknown>
-  if(typeof v.$dbexInteger==='string'&&/^-?\d+$/.test(v.$dbexInteger))return BigInt(v.$dbexInteger)
-  if(typeof v.$dbexReal==='string'&&v.$dbexReal.trim()&&Number.isFinite(Number(v.$dbexReal)))return Number(v.$dbexReal)
-  if(typeof v.$dbexBinary==='string')return Buffer.from(canonicalBinary(v.$dbexBinary),'base64')
- }
- throw invalid()
-}
-export function sqlFileRow(columns:string[],row:unknown[]):Record<string,unknown>{
- if(row.length!==columns.length)throw invalid()
- return Object.fromEntries(columns.map((name,i)=>{const v=row[i];return [name,Buffer.isBuffer(v)||v instanceof Uint8Array?{$dbexBinary:Buffer.from(v).toString('base64')}:typeof v==='bigint'?{$dbexInteger:v.toString()}:typeof v==='number'&&Number.isFinite(v)&&Number.isInteger(v)&&!Number.isSafeInteger(v)?{$dbexReal:String(v)}:v===null||typeof v==='string'||typeof v==='number'&&Number.isFinite(v)?v:(()=>{throw invalid()})()]}))
-}
+export {sqlFileValue,sqlFileRow} from './sql-values'
 export function csvLine(values:unknown[],delimiter:string){return values.map(v=>{
  const wrapped=v&&typeof v==='object'?v as Record<string,unknown>:undefined
  const raw=wrapped&&typeof wrapped.$dbexInteger==='string'?wrapped.$dbexInteger:wrapped&&typeof wrapped.$dbexReal==='string'?wrapped.$dbexReal:wrapped&&typeof wrapped.$dbexBinary==='string'?'base64:'+wrapped.$dbexBinary:typeof v==='string'?v:typeof v==='object'?JSON.stringify(v):String(v)

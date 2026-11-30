@@ -5,6 +5,7 @@ import type {SchemaObject,SchemaSnapshot} from './mysql-schema'
 import {sqliteQuote as q,safeSqliteField,sqliteShape,sqliteUpsertKeys,type SqliteField,type SqliteShape,type SqliteIndex} from './sqlite-shape'
 import {sqlMigrationCondition} from './condition'
 import {compileMysqlFilter,newBrowseFilter,type BrowseFilter} from '../../shared/browse-filter'
+import {conflict,syncError,sameRecord,sqlRecord,sqlBindings,primaryKeys,type StoredCompareRecord,type SyncDifference} from '../data-compare/sync-values'
 import {checkedSnapshot,limitObjectNames} from './endpoint'
 
 export type WireCell={t:'int'|'real'|'text'|'blob'|'null';v?:string|number}
@@ -111,6 +112,38 @@ export class SqliteMigrationWorkerEngine{
   }
   this.insert=this.db.prepare('INSERT INTO main.'+q(name)+' ('+selected.map(q).join(',')+') VALUES ('+selected.map(()=>'?').join(',')+')'+conflict)
  }
+ syncBegin(name:string,expected:SchemaObject,keys:string[]){
+  if(!this.writable)throw Error('READ_ONLY')
+  this.db.exec('BEGIN IMMEDIATE')
+  const actual=this.schema('main',[name]).objects[0]
+  if(!actual||JSON.stringify(actual)!==JSON.stringify(expected)||JSON.stringify(primaryKeys(actual,'sqlite'))!==JSON.stringify(keys))throw syncError('目标结构需要人工审核或已变化')
+  for(const row of this.objects().filter(r=>r.type==='table')){
+   if(this.query('SELECT "table" AS parent FROM pragma_foreign_key_list(?)',String(row.name)).some(r=>String(r.parent).toLowerCase()===name.toLowerCase()))throw syncError('目标表存在外部外键引用')
+  }
+ }
+ syncRead(name:string,columns:string[],keys:string[],key:unknown):StoredCompareRecord|undefined{
+  const where=keys.map(k=>q(k)+'=?').join(' AND ')
+  const stmt=this.db.prepare('SELECT '+columns.map(q).join(',')+' FROM main.'+q(name)+' WHERE '+where+' LIMIT 2')
+  stmt.setReadBigInts(true)
+  const rows=stmt.all(...sqlBindings(key as Record<string,unknown>,keys))
+  if(rows.length>1)throw conflict()
+  if(!rows.length)return
+  const value=Object.fromEntries(columns.map(c=>{const v=encode(rows[0]![c]??null);return [c,v.t==='null'?null:v.t==='int'?{$dbexInteger:v.v}:v.t==='blob'?{$dbexBinary:v.v}:v.t==='real'?{$dbexReal:String(v.v)}:v.v]}))
+  return sqlRecord(columns,keys,value)
+ }
+ syncChange(name:string,columns:string[],keys:string[],difference:SyncDifference){
+  if(!this.writable)throw Error('READ_ONLY')
+  const key=(difference.source||difference.target)!.key,target='main.'+q(name),current=this.syncRead(name,columns,keys,key)
+  if(!sameRecord(current,difference.target))throw conflict()
+  const where=keys.map(k=>q(k)+'=?').join(' AND '),params=sqlBindings(key as Record<string,unknown>,keys)
+  let sql:string,values:SQLInputValue[]
+  if(difference.kind==='source-only'){sql='INSERT INTO '+target+' ('+columns.map(q).join(',')+') VALUES ('+columns.map(()=>'?').join(',')+')';values=sqlBindings(difference.source!.value,columns)}
+  else if(difference.kind==='target-only'){sql='DELETE FROM '+target+' WHERE '+where;values=params}
+  else{const changed=columns.filter(c=>!keys.includes(c));if(!changed.length)throw syncError('比较键不支持更新');sql='UPDATE '+target+' SET '+changed.map(c=>q(c)+'=?').join(',')+' WHERE '+where;values=[...sqlBindings(difference.source!.value,changed),...params]}
+  const result=this.db.prepare(sql).run(...values)
+  if(Number(result.changes)!==1||!sameRecord(this.syncRead(name,columns,keys,key),difference.source))throw conflict()
+ }
+ syncRollback(){this.db.exec('ROLLBACK')}
  beginRead(name:string,expected:SqliteShape,condition?:MigrationCondition){
   const actual=sqliteShape(this.schema('main',[name]).objects[0])
   if(!actual?.safe||JSON.stringify(actual)!==JSON.stringify(expected))throw new Error('MIGRATION_STALE: 结构已变化，请重新比较')

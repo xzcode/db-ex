@@ -7,7 +7,7 @@ async function installBridge(page: Page) {
 
     const calls: Record<string, unknown>[] = []
     const migrationJobs:any[]=[]
-    let fileJob:any=null,compareJob:any=null
+    let fileJob:any=null,compareJob:any=null,compareBatch:any[]=[],syncPlan:any=null,syncJob:any=null
     const sessions: Record<string, any> = {}
     const savedObjects: any[] = []
     const additionalDbs: Record<string,string[]> = {}
@@ -34,8 +34,46 @@ async function installBridge(page: Page) {
       windowChrome:localStorage.getItem('mock.window-chrome')==='mac-native-controls'?'mac-native-controls':'native',
       workspaceWindowId:localStorage.getItem('mock.workspace-window')||'primary',
       async newWorkspaceWindow(){calls.push({action:'newWorkspaceWindow'});return true},
-      async closeDataCompare(){calls.push({action:'closeDataCompare'});compareJob=null},
+      async closeDataCompare(){calls.push({action:'closeDataCompare'});compareJob=null;compareBatch=[];syncPlan=null;syncJob=null},
       async startDataCompare(request:any){calls.push({action:'startDataCompare',request});compareJob={id:'compare-fixture',request,kind:'mysql',state:'running',phase:'source',startedAt:Date.now(),sourceRead:0,targetRead:0,bytesRead:0,keys:['id'],counts:{sourceOnly:0,targetOnly:0,changed:0,same:0}};return structuredClone(compareJob)},
+      async startCompareBatch(requests:any[]){
+       calls.push({action:'startCompareBatch',requests})
+       compareBatch=requests.map((request,i)=>({id:'compare-batch-'+i,request,kind:'mysql',state:'running',phase:'source',startedAt:Date.now(),sourceRead:0,targetRead:0,bytesRead:0,keys:['id'],counts:{sourceOnly:0,targetOnly:0,changed:0,same:0}}))
+       return structuredClone(compareBatch)
+      },
+      async listComparisons(){
+       const list=compareBatch.length?compareBatch:compareJob?[compareJob]:[]
+       for(const j of list)if(j.state==='running')Object.assign(j,{state:'completed',phase:'finished',sourceRead:4,targetRead:4,counts:{sourceOnly:1,targetOnly:1,changed:1,same:2}})
+       return structuredClone(list)
+      },
+      async listComparePresets(){return JSON.parse(localStorage.getItem('mock.compare-presets')||'[]')},
+      async saveComparePreset(input:any,id?:string){
+       const list=JSON.parse(localStorage.getItem('mock.compare-presets')||'[]'),value={id:id||crypto.randomUUID(),name:input.name,requests:input.requests,updatedAt:new Date().toISOString()}
+       localStorage.setItem('mock.compare-presets',JSON.stringify([...list.filter((p:any)=>p.id!==value.id),value]));calls.push({action:'saveComparePreset',input,id});return structuredClone(value)
+      },
+      async removeComparePreset(id:string){localStorage.setItem('mock.compare-presets',JSON.stringify(JSON.parse(localStorage.getItem('mock.compare-presets')||'[]').filter((p:any)=>p.id!==id)))},
+      async prepareDataSync(input:any){
+       calls.push({action:'prepareDataSync',input})
+       const jobs=compareBatch.length?compareBatch:[compareJob]
+       const entries=input.selections.map((sel:any)=>{
+        const job=jobs.find(j=>j.id===sel.comparisonId),counts={sourceOnly:sel.kinds.includes('source-only')&&(!sel.ids||sel.ids.includes(2))?1:0,changed:sel.kinds.includes('changed')&&(!sel.ids||sel.ids.includes(1))?1:0,targetOnly:sel.kinds.includes('target-only')&&(!sel.ids||sel.ids.includes(3))?1:0,same:0}
+        return {comparisonId:job.id,request:job.request,kind:job.kind,counts,writable:job.kind!=='clickhouse'}
+       })
+       const counts=entries.reduce((a:any,e:any)=>({sourceOnly:a.sourceOnly+e.counts.sourceOnly,changed:a.changed+e.counts.changed,targetOnly:a.targetOnly+e.counts.targetOnly,same:0}),{sourceOnly:0,changed:0,targetOnly:0,same:0})
+       syncPlan={id:'sync-plan-fixture',createdAt:Date.now(),expiresAt:Date.now()+600000,entries,counts,writable:entries.every((e:any)=>e.writable)};return structuredClone(syncPlan)
+      },
+      async exportDataSyncPlan(id:string){calls.push({action:'exportDataSyncPlan',id});return true},
+      async applyDataSync(id:string){
+       calls.push({action:'applyDataSync',id});syncJob={id:'sync-fixture',planId:id,state:'running',startedAt:Date.now(),total:syncPlan.counts.sourceOnly+syncPlan.counts.changed+syncPlan.counts.targetOnly,committed:0,pending:0,objects:syncPlan.entries.map((e:any)=>({comparisonId:e.comparisonId,request:e.request,state:'queued',committed:0,pending:0}))};return structuredClone(syncJob)
+      },
+      async getDataSync(id:string){
+       if(syncJob?.id!==id)throw Error('missing sync')
+       if(syncJob.state==='running'){syncJob.state='completed';syncJob.committed=syncJob.total;syncJob.endedAt=Date.now();for(const o of syncJob.objects){o.state='completed';o.committed=syncPlan.entries.find((e:any)=>e.comparisonId===o.comparisonId).counts.changed}}
+       return structuredClone(syncJob)
+      },
+      async cancelDataSync(id:string){if(syncJob?.id===id)syncJob.state='cancelled'},
+      async listDataSyncHistory(){return syncJob?[structuredClone(syncJob)]:[]},
+      async removeDataSyncHistory(id:string){if(syncJob?.id===id)syncJob=null},
       async getDataCompare(id:string){if(compareJob?.id!==id)throw Error('missing comparison');if(compareJob.state==='running')Object.assign(compareJob,{state:'completed',phase:'finished',sourceRead:4,targetRead:4,counts:{sourceOnly:1,targetOnly:1,changed:1,same:2}});return structuredClone(compareJob)},
       async listDataDifferences(id:string,filter:string,offset:number,limit:number){calls.push({action:'listDataDifferences',id,filter,offset,limit});const all=[{id:1,kind:'changed',key:'{"id":"9223372036854775807"}'},{id:2,kind:'source-only',key:'{"id":2}'},{id:3,kind:'target-only',key:'{"id":3}'}];const items=filter==='all'?all:all.filter(v=>v.kind===filter);return {items:items.slice(offset,offset+limit),total:items.length,offset,limit}},
       async getDataDifference(id:string,recordId:number){calls.push({action:'getDataDifference',id,recordId});return {id:recordId,kind:'changed',key:'{"id":"9223372036854775807"}',source:'{"name":"source"}',target:'{"name":"target"}',sourceTruncated:false,targetTruncated:false,changedFields:['name']}},
@@ -1499,6 +1537,67 @@ test('M13 data comparison selects explicit objects, filters differences and show
  await expect.poll(()=>page.evaluate(()=>((window as any).__dbexCalls as any[]).filter(c=>c.action==='startDataCompare').at(-1)?.request)).toEqual({source:{connectionId:'sql',database:'app',entity:'users'},target:{connectionId:'sql2',database:'other',entity:'audit'}})
  await dialog.getByRole('button',{name:'关闭',exact:true}).last().click()
  await expect(dialog).toHaveCount(0)
+})
+
+test('M13 selected differences require explicit operation, immutable plan and confirmation',async({page})=>{
+ await page.getByRole('button',{name:'数据比较',exact:true}).click()
+ const dialog=page.getByRole('dialog',{name:'数据差异比较'})
+ await dialog.getByLabel('源连接',{exact:true}).selectOption('sql')
+ await dialog.getByLabel('源数据库',{exact:true}).selectOption('app')
+ await dialog.getByLabel('源对象',{exact:true}).selectOption('users')
+ await dialog.getByLabel('目标连接',{exact:true}).selectOption('sql2')
+ await dialog.getByLabel('目标数据库',{exact:true}).selectOption('other')
+ await dialog.getByLabel('目标对象',{exact:true}).selectOption('audit')
+ await dialog.getByRole('button',{name:'开始比较',exact:true}).click()
+ await expect(dialog.locator('.compare-table tbody tr')).toHaveCount(3)
+ const panel=dialog.locator('.sync-panel')
+ await expect(panel.getByRole('button',{name:'生成同步计划',exact:true})).toBeDisabled()
+ await dialog.getByLabel('选中记录 1',{exact:true}).check()
+ await panel.getByRole('checkbox',{name:/选择同步对象/}).check()
+ await expect(panel.getByRole('checkbox',{name:'删除仅目标存在的记录',exact:true})).not.toBeChecked()
+ await panel.getByRole('checkbox',{name:'更新不同记录',exact:true}).check()
+ await panel.getByRole('button',{name:'生成同步计划',exact:true}).click()
+ await expect(panel.locator('.sync-plan-table tbody tr')).toHaveCount(1)
+ await expect.poll(()=>page.evaluate(()=>((window as any).__dbexCalls as any[]).filter(c=>c.action==='prepareDataSync').at(-1)?.input)).toEqual({selections:[{comparisonId:'compare-fixture',kinds:['changed'],ids:[1]}]})
+ await panel.getByRole('button',{name:'导出差异审核计划',exact:true}).click()
+ expect(await page.evaluate(()=>((window as any).__dbexCalls as any[]).some(c=>c.action==='applyDataSync'))).toBe(false)
+ await panel.getByRole('button',{name:'确认执行差异同步',exact:true}).click()
+ await expect(panel.locator('.sync-heading').last()).toContainText('已完成')
+ await expect(panel.locator('.sync-heading').last()).toContainText('1 / 1')
+ await expect(panel.getByRole('button',{name:'确认执行差异同步',exact:true})).toHaveCount(0)
+ await dialog.getByRole('button',{name:'同步历史',exact:true}).click()
+ await expect(dialog.locator('.compare-history article')).toHaveCount(1)
+})
+test('M13 queued object comparison and named presets are reusable',async({page})=>{
+ await page.getByRole('button',{name:'数据比较',exact:true}).click()
+ const dialog=page.getByRole('dialog',{name:'数据差异比较'})
+ await dialog.getByLabel('源连接',{exact:true}).selectOption('sql')
+ await dialog.getByLabel('源数据库',{exact:true}).selectOption('app')
+ await dialog.getByLabel('源对象',{exact:true}).selectOption('users')
+ await dialog.getByLabel('目标连接',{exact:true}).selectOption('sql2')
+ await dialog.getByLabel('目标数据库',{exact:true}).selectOption('other')
+ await dialog.getByLabel('目标对象',{exact:true}).selectOption('users')
+ await dialog.getByRole('button',{name:'加入批量比较',exact:true}).click()
+ await dialog.getByLabel('源对象',{exact:true}).selectOption('audit')
+ await dialog.getByLabel('目标对象',{exact:true}).selectOption('audit')
+ await dialog.getByRole('button',{name:'加入批量比较',exact:true}).click()
+ await dialog.getByLabel('配置名称',{exact:true}).fill('Two objects')
+ await dialog.getByRole('button',{name:'另存当前配置',exact:true}).click()
+ await expect(dialog.getByLabel('比较配置',{exact:true}).locator('option')).toHaveCount(2)
+ await dialog.getByRole('button',{name:'清空队列',exact:true}).click()
+ await dialog.getByRole('button',{name:'载入配置',exact:true}).click()
+ await dialog.getByRole('button',{name:'执行批量比较',exact:true}).click()
+ await expect(dialog.locator('.sync-objects label')).toHaveCount(2)
+ await expect.poll(()=>page.evaluate(()=>((window as any).__dbexCalls as any[]).filter(c=>c.action==='startCompareBatch').at(-1)?.requests.map((r:any)=>r.source.entity))).toEqual(['users','audit'])
+ const panel=dialog.locator('.sync-panel')
+ for(const cb of await panel.getByRole('checkbox',{name:/选择同步对象/}).all())await cb.check()
+ await panel.getByRole('checkbox',{name:'新增缺失记录',exact:true}).check()
+ await panel.getByRole('radio',{name:'所选类型的全部差异',exact:true}).check()
+ await panel.getByRole('button',{name:'生成同步计划',exact:true}).click()
+ await expect(panel.locator('.sync-plan-table tbody tr')).toHaveCount(2)
+ await expect.poll(()=>page.evaluate(()=>((window as any).__dbexCalls as any[]).filter(c=>c.action==='prepareDataSync').at(-1)?.input.selections.length)).toBe(2)
+ await panel.getByRole('checkbox',{name:'新增缺失记录',exact:true}).uncheck()
+ await expect(panel.getByRole('button',{name:'确认执行差异同步',exact:true})).toHaveCount(0)
 })
 
 test('M12 structure sync previews safe DDL and excludes manual or target-only steps',async({page})=>{

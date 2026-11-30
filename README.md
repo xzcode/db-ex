@@ -2,7 +2,7 @@
 
 本地优先的桌面数据库工具，统一管理 **MySQL、MariaDB、MongoDB、Redis、SQLite、ClickHouse**。基于 Electron、Vue 3、TypeScript 与 Monaco，不依赖账号、云端服务或遥测。
 
-已发布版本及下载：[Releases](https://github.com/xzcode/db-ex/releases)。当前代码版本：**1.1.0**（M12 发布候选）；最新正式发布版本以 Releases 页面为准。M12 核心开发完成，功能候选已通过完整集成、实库及桌面打包 CI。正式发布须通过同一 master 提交的 M11 兼容性、M12 迁移及完整桌面 CI。详见 [M12](docs/M12_MIGRATION.md)、[路线图](docs/ROADMAP.md) 与 [M11 兼容性矩阵](docs/M11_COMPATIBILITY.md)。macOS 为 ad-hoc 签名，Windows 未商业代码签名。
+已发布版本及下载：[Releases](https://github.com/xzcode/db-ex/releases)。当前开发版本：**1.2.0**（M13 发布候选），已发布稳定版为 v1.1.0。M12 已完成正式发行。M13 新增数据差异比较、显式同步计划及批量任务。完整验收及发行要求见 [M13](docs/M13_DATA_COMPARE.md)、[M12](docs/M12_MIGRATION.md) 与 [路线图](docs/ROADMAP.md)。macOS 为 ad-hoc 签名，Windows 未商业代码签名。
 
 ## 功能
 
@@ -16,6 +16,7 @@
 | Redis | SCAN、String/Hash/List/Set/ZSet/Stream 浏览与编辑、TTL、String CAS 更新、明确选择 Key 的批量删除、受限命令台 |
 | 高级连接 | 直连、SOCKS5、HTTP CONNECT、SSH 密码/私钥/Agent、最多三个前置跳板、逐级指纹、SSH config 安全导入、TLS/mTLS |
 | 拓扑 | MongoDB URI/副本集/原生节点发现；Redis Standalone、Sentinel、Cluster；发现的新节点沿用代理/SSH 路由 |
+| 数据差异比较与增量同步 | 六引擎只读差异比较，显式选择新增/更新/删除，五引擎受保护回写，ClickHouse 审核导出；批量队列、加密配置及任务历史 |
 | 结构同步与数据迁移 | 六种数据库原生迁移，普通结构同步与外键依赖排序，跨引擎字段映射、命名迁移配置、任务历史及对象级续传 |
 | 流式文件导入导出 | MySQL、MariaDB、SQLite 的 CSV/JSONL/XLSX/SQL/Parquet，MongoDB 的 CSV/EJSON/XLSX/Parquet，Redis 原生 Key 存档，ClickHouse CSVWithNames/JSONEachRow/Parquet/Native；字段选择、筛选、进度与取消 |
 | 查询和数据工作区 | 可调整编辑器/结果布局、SQL 脚本与多结果、查询历史、单格和批量暂存编辑、浏览配置、高级参数化条件 |

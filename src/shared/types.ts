@@ -244,6 +244,18 @@ export interface DbExAPI {
   exportFileTransferReport(id:string):Promise<boolean>
   getFileTransferJob():Promise<import('./file-transfer').FileTransferJob|null>
   cancelFileTransfer(id:string):Promise<void>
+  startCompareBatch(requests:import('./data-compare').CompareRequest[]):Promise<import('./data-compare').CompareJob[]>
+  listComparisons():Promise<import('./data-compare').CompareJob[]>
+  prepareDataSync(input:import('./data-compare').SyncPlanRequest):Promise<import('./data-compare').SyncPlan>
+  applyDataSync(id:string):Promise<import('./data-compare').SyncJob>
+  getDataSync(id:string):Promise<import('./data-compare').SyncJob>
+  cancelDataSync(id:string):Promise<void>
+  listDataSyncHistory():Promise<import('./data-compare').SyncJob[]>
+  removeDataSyncHistory(id:string):Promise<void>
+  listComparePresets():Promise<import('./data-compare').ComparePreset[]>
+  saveComparePreset(input:{name:string;requests:import('./data-compare').CompareRequest[]},id?:string):Promise<import('./data-compare').ComparePreset>
+  removeComparePreset(id:string):Promise<void>
+  exportDataSyncPlan(id:string):Promise<boolean>
   startDataCompare(request:import('./data-compare').CompareRequest):Promise<import('./data-compare').CompareJob>
   getDataCompare(id:string):Promise<import('./data-compare').CompareJob>
   listDataDifferences(id:string,filter:import('./data-compare').CompareFilter,offset:number,limit:number):Promise<import('./data-compare').ComparePage>

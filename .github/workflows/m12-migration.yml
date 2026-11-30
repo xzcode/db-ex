@@ -13,7 +13,7 @@ concurrency:
 jobs:
   real-migration:
     if: >-
-      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m12-') || startsWith(github.event.head_commit.message, 'release: DB EX v1.1.0')
+      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m12-') || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.event.head_commit.message, 'release: DB EX v1.1.0') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.0')
     name: Real structure sync and data transfer (${{ matrix.image }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -46,7 +46,7 @@ jobs:
 
   sqlite-migration:
     if: >-
-      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m12-') || startsWith(github.event.head_commit.message, 'release: DB EX v1.1.0')
+      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m12-') || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.event.head_commit.message, 'release: DB EX v1.1.0') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.0')
     name: Real SQLite migration workers
     runs-on: ubuntu-latest
     timeout-minutes: 12

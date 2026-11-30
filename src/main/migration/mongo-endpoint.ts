@@ -12,6 +12,7 @@ import {parseEjson,validateReadDocument} from '../operations/mongodb'
 import {plainObject} from '../operations/common'
 import type {DataFilePolicy} from '../../shared/file-transfer'
 import {mongoMigrationFilter} from './mongo-condition'
+import {bsonRecord,bsonDocument,bsonExactFilter,sameRecord,conflict,syncError,type SyncDifference,type StoredCompareRecord} from '../data-compare/sync-record'
 import {checkedSnapshot,limitObjectNames,requireActive,reviewStep,type MigrationEndpoint,type CopyCallbacks} from './endpoint'
 type SimpleIndex={name:string;key:[string,number][];unique:boolean}
 type MongoShape={safe:boolean;indexes:SimpleIndex[]}
@@ -114,9 +115,34 @@ export class MongoMigrationEndpoint implements MigrationEndpoint{
    if(!Buffer.isBuffer(raw))throw Error('DATA_COMPARE: 无法无损读取 BSON')
    const doc=BSON.deserialize(raw,{promoteValues:false,promoteLongs:false,bsonRegExp:true})
    if(!Object.hasOwn(doc,'_id')||!Buffer.from(BSON.serialize(doc)).equals(raw))throw Error('DATA_COMPARE: 无法无损读取 BSON')
-   const value=JSON.parse(BSON.EJSON.stringify(doc,{relaxed:false})) as Record<string,unknown>
-   yield {key:value._id,keyBytes:Buffer.from(BSON.serialize({_id:doc._id})),value,valueBytes:raw}
+   yield {...bsonRecord(raw),keyBytes:Buffer.from(BSON.serialize({_id:doc._id})),valueBytes:raw}
   }}finally{await cursor.close()}
+ }
+ async syncRead(database:string,name:string,reference:StoredCompareRecord):Promise<StoredCompareRecord|undefined>{
+  const doc=bsonDocument(reference),raw=await this.client.db(database).collection(name).findOne({_id:{$eq:doc._id}},{raw:true,collation:{locale:'simple'},...this.options()})
+  if(!raw)return
+  if(!Buffer.isBuffer(raw))throw syncError('无法无损读取 BSON')
+  return bsonRecord(raw)
+ }
+ async syncChange(database:string,name:string,difference:SyncDifference,before:()=>void,settled:(committed:boolean)=>void){
+  const reference=(difference.source||difference.target)!,current=await this.syncRead(database,name,reference)
+  if(!sameRecord(current,difference.target))throw conflict()
+  const coll=this.client.db(database).collection<Document&{_id:unknown}>(name)
+  const next=difference.source?bsonDocument(difference.source):undefined,old=difference.target?bsonDocument(difference.target):undefined
+  if(next){bsonExactFilter(next);validateReadDocument(next)}
+  const filter=old?bsonExactFilter(old):undefined
+  requireActive(this.signal)
+  before()
+  try{
+   if(difference.kind==='source-only'){
+    const r=await coll.insertOne(next as Document&{_id:unknown},{writeConcern:{w:1},...this.options()});if(!r.acknowledged)throw syncError('写入结果不确定')
+   }else if(difference.kind==='target-only'){
+    const r=await coll.deleteOne(filter!,{collation:{locale:'simple'},writeConcern:{w:1},...this.options()});if(!r.acknowledged)throw syncError('写入结果不确定');if(r.deletedCount!==1){settled(false);throw conflict()}
+   }else{
+    const r=await coll.replaceOne(filter!,next!,{collation:{locale:'simple'},upsert:false,writeConcern:{w:1},...this.options()});if(!r.acknowledged)throw syncError('写入结果不确定');if(r.matchedCount!==1){settled(false);throw conflict()}
+   }
+  }catch(e){if((e as {code?:number})?.code===11000){settled(false);throw conflict()}throw e}
+  settled(true)
  }
  async *fileRows(database:string,name:string,selected?:string[],filterText?:string){
   if(protectedDatabase(this.kind,database))throw new Error('FILE_TRANSFER: 不允许操作系统数据库')
