@@ -1,5 +1,7 @@
 # DB EX
 
+<img src="assets/ex-brand/icon.png" width="80" height="80" alt="DB EX logo" />
+
 本地优先的桌面数据库工具，统一管理 **MySQL、MariaDB、MongoDB、Redis、SQLite、ClickHouse**。基于 Electron、Vue 3、TypeScript 与 Monaco，不依赖账号、云端服务或遥测。
 
 已发布版本及下载：[Releases](https://github.com/xzcode/db-ex/releases)。当前开发版本：**1.2.0**（M13 发布候选），已发布稳定版为 v1.1.0。M12 已完成正式发行。M13 新增数据差异比较、显式同步计划及批量任务。完整验收及发行要求见 [M13](docs/M13_DATA_COMPARE.md)、[M12](docs/M12_MIGRATION.md) 与 [路线图](docs/ROADMAP.md)。macOS 为 ad-hoc 签名，Windows 未商业代码签名。

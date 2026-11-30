@@ -1,0 +1,36 @@
+{
+  "brand_version": "1.0",
+  "revision": "v1.0.0-rollout.1",
+  "repository": "xzcode/ex-brand",
+  "commit": "7086bb1e6c74a72b023703cd52630376118e7777",
+  "product": "db-ex",
+  "native_sha256": "dde578082cee32f92671dd5306a098bb3f3fa92ccd46455eb9328eec972de5cd",
+  "quality": "approved source-derived raster exports; not native HD",
+  "files": {
+    "assets/ex-brand/icon.png": {
+      "sha256": "dde578082cee32f92671dd5306a098bb3f3fa92ccd46455eb9328eec972de5cd",
+      "source": "icons/db-ex/native.png"
+    },
+    "assets/ex-brand/exports/1024.png": {
+      "sha256": "d034de48a61fdc6a15fa56f3091ca8647891e326ded675ff49360c6a6710c7b0",
+      "source": "icons/db-ex/1024.png"
+    },
+    "assets/ex-brand/exports/64.png": {
+      "sha256": "6929fcd23e412ba56930c6981c8975cdae6ac7d24637dd1038ba1ee7226980f1",
+      "source": "icons/db-ex/64.png"
+    },
+    "assets/ex-brand/exports/icon.ico": {
+      "sha256": "e886bf9504ac596fdae84fb1b83c822b6677a2a7b4a4bf048345ca3536cbfd29",
+      "source": "icons/db-ex/icon.ico"
+    },
+    "assets/ex-brand/exports/mac.png": {
+      "sha256": "152103acf4c22daa6970807a396cf261dd3a4b826da6c56a8340682ade88bac6",
+      "source": "derived macOS inset (824/1024) from locked native artwork"
+    },
+    "assets/ex-brand/exports/mac.icns": {
+      "sha256": "ffc432f5ed5978cdb886f3b53138ba248ee3c08b3b16cc822f52ebfa607db4a1",
+      "source": "derived macOS inset from locked native artwork"
+    }
+  },
+  "notes": "All product logos use the same locked artwork. Existing system status/notification glyphs are not product logos. macOS only: preserve existing 824/1024 safe inset; platform display verification pending."
+}
