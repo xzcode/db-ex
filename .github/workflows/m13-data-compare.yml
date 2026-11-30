@@ -62,5 +62,6 @@ jobs:
       - run: npm run build:main
       - name: SQLite exact large-table comparison
         run: |
+          node --import tsx scripts/test-m13-lifecycle.ts
           node --import tsx scripts/test-m13-sqlite-compare.ts
           node --import tsx scripts/test-m13-sync-sqlite.ts

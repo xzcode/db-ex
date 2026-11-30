@@ -21,6 +21,7 @@ import {CompareLedger,type CompareRecord} from './ledger'
 import {syncError,conflict,sameRecord,sameRedisRecord,primaryKeys,bsonExactFilter,bsonDocument,type StoredCompareRecord,type SyncDifference} from './sync-record'
 import type {SyncHistory} from './sync-history'
 type Meta={sourceIdentity:string;targetIdentity:string;sourceConfig:string;targetConfig:string;source?:SchemaObject;target?:SchemaObject;columns:string[];keys:string[];writable:boolean;reason?:string}
+type CompareOutcome={state:'completed'|'failed'|'cancelled';error?:string;phase:'finished';endedAt:number}
 type Active={job:CompareJob;ledger?:CompareLedger;meta?:Meta;consumed?:boolean}
 type PrivatePlan={plan:SyncPlan;selections:CompareSelection[];items:Active[]}
 type Context={items:Active[];controller:AbortController;done:Promise<void>;plan?:PrivatePlan;sync?:SyncJob;syncActive?:boolean;busy:boolean;closing:boolean}
@@ -118,16 +119,20 @@ export class DataCompareService{
     for(const [i,item] of items.entries()){
      if(controller.signal.aborted){item.job.state='cancelled';item.job.phase='finished';item.job.endedAt=Date.now();continue}
      item.job.state='running';item.job.startedAt=Date.now()
-     await this.execute(item,controller.signal,configs[i]!.source,configs[i]!.target)
+     // Publish the terminal state only after execute has finished all cleanup.
+     // The last item's state and the context's idle transition below happen
+     // in the same synchronous continuation, with no intervening await.
+     Object.assign(item.job,await this.execute(item,controller.signal,configs[i]!.source,configs[i]!.target))
     }
    }catch(e){for(const item of items)if(item.job.state==='queued'||item.job.state==='running'){item.job.state=controller.signal.aborted?'cancelled':'failed';item.job.phase='finished';item.job.error=safeMessage(e);item.job.endedAt=Date.now()}}
    finally{context.busy=false}
   })()
   return structuredClone(items.map(item=>item.job))
  }
- private async execute(active:Active,signal:AbortSignal,sourceConfig:ConnectionConfig,targetConfig:ConnectionConfig){
+ private async execute(active:Active,signal:AbortSignal,sourceConfig:ConnectionConfig,targetConfig:ConnectionConfig):Promise<CompareOutcome>{
   const {job}=active,request=job.request
   let s:MigrationEndpoint|undefined,t:MigrationEndpoint|undefined
+  let state:CompareOutcome['state']='completed',error:string|undefined
   try{
    active.ledger=await CompareLedger.create()
    requireActive(signal)
@@ -165,8 +170,19 @@ export class DataCompareService{
    job.counts={...active.ledger.counts}
    active.meta={sourceIdentity:s.identity,targetIdentity:t.identity,sourceConfig:hashConfig(sourceConfig),targetConfig:hashConfig(targetConfig),source:a,target:b,columns,keys:job.keys,writable,reason:writable?undefined:s.kind==='clickhouse'?'ClickHouse 缺少原子行级冲突校验，仅导出审核计划':'自动同步需要匹配的实际主键及普通目标结构'}
    requireActive(signal)
-  }catch(e){job.state=signal.aborted?'cancelled':'failed';job.error=safeMessage(e);await active.ledger?.close().catch(()=>{});active.ledger=undefined}
-  finally{await Promise.allSettled([s?.close(),t?.close()]);if(job.state==='running')job.state=signal.aborted?'cancelled':'completed';if(job.state==='cancelled'){await active.ledger?.close().catch(()=>{});active.ledger=undefined};job.phase='finished';job.endedAt=Date.now()}
+  }catch(e){state=signal.aborted?'cancelled':'failed';error=safeMessage(e)}
+  finally{
+   const closed=await Promise.allSettled([s?.close(),t?.close()])
+   if(state==='completed'){
+    if(signal.aborted){state='cancelled';error='CANCELLED: 已取消操作'}
+    else if(closed.some(x=>x.status==='rejected')){state='failed';error='DATA_COMPARE: 比较连接清理失败'}
+   }
+   if(state!=='completed'){
+    await active.ledger?.close().catch(()=>{})
+    active.ledger=undefined;active.meta=undefined
+   }
+  }
+  return {state,error,phase:'finished',endedAt:Date.now()}
  }
  list(owner:number){return structuredClone(this.owners.get(owner)?.items.map(x=>x.job)||[])}
  status(owner:number,id:unknown){return structuredClone(this.checked(owner,id).job)}
@@ -337,7 +353,7 @@ export class DataCompareService{
    }finally{await rm(dir,{recursive:true,force:true})}
   })()
   context.done=work.catch(()=>{}).finally(()=>{context.busy=false})
-  await work;return true
+  try{await work;return true}finally{await context.done}
  }
  async closeOwner(owner:number){
   const context=this.owners.get(owner)

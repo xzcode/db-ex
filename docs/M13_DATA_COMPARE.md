@@ -160,3 +160,28 @@ integration tests skipped, zero failures; five focused UI tests passed
 (including toolbar and native-title-bar regressions). Production build,
 TypeScript application/fixture checks, workflow YAML/shell validation,
 and the corrected packaged Linux upgrade passed.
+
+### Final CI lifecycle correction
+
+Candidate bf28868 passed 33 of 34 PR jobs: M11 15/15 (including native
+v1.1.0 upgrades), M12 7/7, integrated/native 4/4, macOS ad-hoc 1/1,
+and M13 server comparison/synchronization 6/6. The M13 SQLite job
+completed the 100,001-record-per-side comparison but failed during
+immediate restart after a failed null-key comparison. See
+[failed job](https://github.com/xzcode/db-ex/actions/runs/46364555586/job/141667103967).
+The failure was an observable state race: the job reported a terminal
+state before its SQLite workers had closed and the owner became idle.
+The service now publishes the outcome only after endpoint and scratch
+cleanup, with no asynchronous gap before the final batch becomes idle.
+Export completion likewise awaits the busy-state transition.
+
+A new real SQLite subprocess regression deliberately holds exit
+callbacks. It reproduced the failure on bf28868 and passes with the
+fix, covering duplicate/null keys, physical aliases, cancellation,
+success, immediate restart and mixed batches. The original full
+large-table and guarded synchronization fixtures also passed locally
+on Node 22.23.5 (the failed CI runner's version); the exact
+100,001-record-per-side comparison took 11,948 ms on that local run.
+No tests or release gates were relaxed; the new regression runs in the
+existing M13 SQLite CI job. The corrected commit requires fresh remote
+acceptance before merge or publication.

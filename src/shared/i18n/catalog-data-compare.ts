@@ -1,4 +1,6 @@
 const pairs:Record<string,readonly [string,string]>={
+ 'DATA_COMPARE: 比较连接清理失败':['DATA_COMPARE: Failed to clean up comparison connections.','DATA_COMPARE: 比較連線清理失敗。'],
+
  "比较配置":["Comparison preset", "比較設定檔"],
  "返回比较":["Back to comparison", "返回比較"],
  "同步历史":["Synchronization history", "同步歷程"],
