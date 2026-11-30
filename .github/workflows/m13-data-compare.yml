@@ -1,0 +1,67 @@
+name: M13 data difference comparison
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: m13-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  server-compare:
+    if: >-
+      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.0')
+    name: Comparison and guarded synchronization (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {engine: mysql, image: 'mysql:8.0'}
+          - {engine: mysql, image: 'mysql:8.4'}
+          - {engine: mariadb, image: 'mariadb:11.8'}
+          - {engine: mongodb, image: 'mongo:8.0'}
+          - {engine: redis, image: 'redis:7.4'}
+          - {engine: clickhouse, image: 'clickhouse/clickhouse-server:25.8'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npx tsc --noEmit -p tsconfig.m11.json
+      - name: Isolated real mTLS comparison and synchronization
+        env:
+          DBEX_M13_COMPARE: '1'
+          ENGINE: ${{ matrix.engine }}
+          IMAGE: ${{ matrix.image }}
+        run: bash scripts/test-m11-engine-docker.sh "$ENGINE" "$IMAGE"
+
+  sqlite-compare:
+    if: >-
+      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.0')
+    name: SQLite exact large-table comparison
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm run build:main
+      - name: SQLite exact large-table comparison
+        run: |
+          node --import tsx scripts/test-m13-lifecycle.ts
+          node --import tsx scripts/test-m13-sqlite-compare.ts
+          node --import tsx scripts/test-m13-sync-sqlite.ts

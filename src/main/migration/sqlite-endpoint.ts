@@ -9,6 +9,7 @@ import {requireActive,type MigrationEndpoint,type CopyCallbacks} from './endpoin
 import type {BrowseFilter} from '../../shared/browse-filter'
 import type {DataFilePolicy} from '../../shared/file-transfer'
 import {sqlFileValue} from '../file-transfer/records'
+import type {StoredCompareRecord,SyncDifference} from '../data-compare/sync-record'
 import type {WireCell} from './sqlite-worker-engine'
 class Worker{
  private pending=new Map<number,{resolve:(v:any)=>void;reject:(e:Error)=>void;timer:ReturnType<typeof setTimeout>}>()
@@ -64,6 +65,11 @@ export class SqliteMigrationEndpoint implements MigrationEndpoint{
    if(batch.done)break
   }
  }
+ async syncBegin(database:string,name:string,expected:SchemaObject,keys:string[]){if(database!=='main')throw Error('DATA_SYNC: 字段定义不兼容');await this.prepareTarget();await this.worker.call('syncBegin',[name,expected,keys])}
+ syncRead(database:string,name:string,columns:string[],keys:string[],key:unknown,_lock=false){if(database!=='main')throw Error('DATA_SYNC: 字段定义不兼容');return this.worker.call<StoredCompareRecord|undefined>('syncRead',[name,columns,keys,key])}
+ syncChange(database:string,name:string,columns:string[],keys:string[],difference:SyncDifference){if(database!=='main')throw Error('DATA_SYNC: 字段定义不兼容');return this.worker.call<void>('syncChange',[name,columns,keys,difference])}
+ syncCommit(){return this.worker.call<void>('commit')}
+ syncRollback(){return this.worker.call<void>('syncRollback')}
  async fileWrite(database:string,name:string,columns:string[],policy:DataFilePolicy,records:AsyncIterable<Record<string,unknown>>,beforeCommit:()=>void,committed:(n:number)=>void,allowEmpty=false){
   const object=(await this.schema(database,[name])).objects[0],info=sqliteShape(object)
   if(!info?.safe)throw new Error('FILE_TRANSFER: 目标结构需要人工审核')

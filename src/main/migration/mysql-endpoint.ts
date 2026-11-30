@@ -16,6 +16,7 @@ import {compileMysqlFilter,newBrowseFilter,type BrowseFilter} from '../../shared
 import type {DataFilePolicy} from '../../shared/file-transfer'
 import {sqlFileRow,sqlFileValue} from '../file-transfer/records'
 import {quoteIdentifier as q} from '../operations/sql-policy'
+import {conflict,syncError,sameRecord,sqlRecord,sqlBindings,primaryKeys,type StoredCompareRecord,type SyncDifference} from '../data-compare/sync-record'
 import {makeSchemaObject,tableTarget,dataShape,mysqlUpsertKeys,type SchemaObject,type SchemaSnapshot} from './mysql-schema'
 
 const MAX_OBJECTS=500,MAX_DEFINITION=128*1024,MAX_SNAPSHOT=4*1024*1024
@@ -190,6 +191,41 @@ export class MysqlMigrationEndpoint implements MigrationEndpoint{
   try{for await(const row of stream){abort(this.signal);if(!Array.isArray(row))throw new Error('FILE_TRANSFER: 文件记录格式无效');yield sqlFileRow(columns,row)}}
   finally{stream.destroy()}
  }
+ async syncBegin(database:string,name:string,expected:SchemaObject,keys:string[]){
+  await this.prepareTarget();await this.statement('START TRANSACTION READ WRITE')
+  await this.query('SELECT 1 FROM '+tableTarget(database,name)+' LIMIT 0')
+  const actual=(await this.schema(database,[name])).objects[0]
+  const shape=(o:SchemaObject)=>JSON.stringify({...o,definition:undefined})
+  if(!actual?.shape?.safe||actual.triggerNames.length||actual.shape.foreignKeys?.length||shape(actual)!==shape(expected)||JSON.stringify(primaryKeys(actual,this.kind))!==JSON.stringify(keys))throw syncError('目标结构需要人工审核或已变化')
+  await this.checkAdvancedTarget(database,name)
+ }
+ async syncRead(database:string,name:string,columns:string[],keys:string[],key:unknown,lock=false):Promise<StoredCompareRecord|undefined>{
+  const where=keys.map(k=>q(k)+'=?').join(' AND '),sql='SELECT '+columns.map(q).join(',')+' FROM '+tableTarget(database,name)+' WHERE '+where+' LIMIT 2'+(lock?' FOR UPDATE':'')
+  const [rows]=await bounded(this.signal,this.stop,()=>this.client.execute<RowDataPacket[][]>({sql,rowsAsArray:true,timeout:30000},sqlBindings(key as Record<string,unknown>,keys,true)))
+  if(rows.length>1)throw conflict()
+  return rows.length?sqlRecord(columns,keys,sqlFileRow(columns,rows[0]!)):undefined
+ }
+ async syncChange(database:string,name:string,columns:string[],keys:string[],difference:SyncDifference){
+  const key=(difference.source||difference.target)!.key,target=tableTarget(database,name)
+  const current=await this.syncRead(database,name,columns,keys,key,true)
+  if(!sameRecord(current,difference.target))throw conflict()
+  const where=keys.map(k=>q(k)+'=?').join(' AND '),params=sqlBindings(key as Record<string,unknown>,keys,true)
+  let sql:string,values:ReturnType<typeof sqlBindings>
+  if(difference.kind==='source-only'){
+   sql='INSERT INTO '+target+' ('+columns.map(q).join(',')+') VALUES ('+columns.map(()=>'?').join(',')+')'
+   values=sqlBindings(difference.source!.value,columns,true)
+  }else if(difference.kind==='target-only'){sql='DELETE FROM '+target+' WHERE '+where;values=params}
+  else{
+   const changed=columns.filter(c=>!keys.includes(c))
+   if(!changed.length)throw syncError('比较键不支持更新')
+   sql='UPDATE '+target+' SET '+changed.map(c=>q(c)+'=?').join(',')+' WHERE '+where
+   values=[...sqlBindings(difference.source!.value,changed,true),...params]
+  }
+  const [result]=await bounded(this.signal,this.stop,()=>this.client.execute<ResultSetHeader>({sql,timeout:30000},values))
+  if(result.affectedRows!==1||result.warningStatus!==0||!sameRecord(await this.syncRead(database,name,columns,keys,key,true),difference.source))throw conflict()
+ }
+ async syncCommit(){await bounded(this.signal,this.stop,()=>this.client.query({sql:'COMMIT',timeout:30000}))}
+ async syncRollback(){if(!this.signal.aborted)await bounded(this.signal,this.stop,()=>this.client.query({sql:'ROLLBACK',timeout:5000}),5000)}
  async fileWrite(database:string,name:string,columns:string[],policy:DataFilePolicy,records:AsyncIterable<Record<string,unknown>>,beforeCommit:()=>void,committed:(n:number)=>void,allowEmpty=false){
   await this.prepareTarget()
   await this.statement('START TRANSACTION READ WRITE')

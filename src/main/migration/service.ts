@@ -20,7 +20,7 @@ import {ClickHouseMigrationEndpoint,planClickHouseMigration} from './clickhouse-
 import type {MigrationHistory} from './history'
 import {mappingFields,mappedPlan,copyMapped} from './mapping'
 import type {SqliteProcessFactory} from '../operations/sqlite-client'
-async function openEndpoint(config:ConnectionConfig,signal:AbortSignal,factory?:SqliteProcessFactory,modulePath?:string):Promise<MigrationEndpoint>{
+export async function openEndpoint(config:ConnectionConfig,signal:AbortSignal,factory?:SqliteProcessFactory,modulePath?:string):Promise<MigrationEndpoint>{
  switch(config.kind){
  case 'clickhouse':return ClickHouseMigrationEndpoint.open(config,signal)
  case 'sqlite':return SqliteMigrationEndpoint.open(config,signal,factory,modulePath)

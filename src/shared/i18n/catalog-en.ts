@@ -1,3 +1,4 @@
+import {compareEnglish} from './catalog-data-compare'
 import {qFollowupEnglish} from './catalog-q-refinement'
 import {queryRefinementCatalogs} from './catalog-query-refinement'
 import { migrationCatalogs } from './catalog-migration'
@@ -1126,4 +1127,5 @@ export const en: Readonly<Record<string, string>> = {
   ...uiRefinementCatalogs.en,
   ...queryRefinementCatalogs.en,
   ...qFollowupEnglish,
+  ...compareEnglish,
 }
