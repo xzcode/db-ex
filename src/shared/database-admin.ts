@@ -56,3 +56,7 @@ export function canCreateObject(kind:DatabaseKind,node?:import('./types').Explor
  if(kind==='mongodb')return node.kind==='database'||node.kind==='collection'||node.kind==='mongo-category'&&node.category==='collections'
  return node.kind==='database'||node.kind==='table'||node.kind==='view'
 }
+
+export function canDesignObject(kind:DatabaseKind,node?:import('./types').ExplorerNode){
+ return !!node?.entity&&canCreateObject(kind,node)&&!node.readOnly&&!node.maintenanceRestricted&&(kind==='mongodb'?node.kind==='collection':node.kind==='table')
+}

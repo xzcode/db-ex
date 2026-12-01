@@ -21,7 +21,7 @@ import SavedQueryEditor from './components/SavedQueryEditor.vue'
 import ClickHouseWorkbench from './components/ClickHouseWorkbench.vue'
 import {queryFolder,isQueryFolder,folderQueryMode,savedQueryNode,querySummary,type QueryMode,type QuerySummary} from '../shared/saved-query'
 import { mongoCategory, mongoCategoryNodes } from '../shared/mongo-catalog'
-import { protectedDatabase,canCreateObject } from '../shared/database-admin'
+import { protectedDatabase,canCreateObject,canDesignObject } from '../shared/database-admin'
 import PreferencesDialog from './components/PreferencesDialog.vue'
 import {workspaceStorageKey,PRIMARY_WORKSPACE} from '../shared/workspace-windows'
 import { normalizeWorkspace, mergePendingWorkspace,forgetWorkspaceConnection,workspacePosition, categoryForNode, matchWorkspaceNode, validWorkbenchTab, type WorkspacePosition,type WorkspaceSnapshot, type WorkbenchTab } from '../shared/workspace-recovery'
@@ -32,6 +32,10 @@ import DataCompareDialog from './components/DataCompareDialog.vue'
 import {compareSupported} from '../shared/data-compare'
 import {migrationSupported,type MigrationMode} from '../shared/migration'
 import NativeCliDialog from './components/NativeCliDialog.vue'
+import ProgramDesignerDialog from './components/ProgramDesignerDialog.vue'
+import {programKinds,type ProgramKind} from '../shared/program-design'
+import TableAlterDialog from './components/TableAlterDialog.vue'
+import CollectionDesignerDialog from './components/CollectionDesignerDialog.vue'
 import TableDesignerDialog from './components/TableDesignerDialog.vue'
 import DatabaseActionsDialog from './components/DatabaseActionsDialog.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
@@ -71,7 +75,9 @@ function openMigration(mode:MigrationMode,session=activeSession.value,database?:
 const nativeDialog=ref<{sessionId:string;database:string;task?:NativeToolTask;entity?:string}>()
 const nativeSession=computed(()=>sessions.value.find(item=>item.id===nativeDialog.value?.sessionId))
 const dbDialog=ref<{sessionId:string;database:string;mode:DatabaseMode;entity?:string;afterSelect?:'structure'}>()
-const tableDialog=ref<{sessionId:string;database:string}>()
+const programDialog=ref<{sessionId:string;database:string;kind?:ProgramKind;entity?:string}>()
+const programDialogSession=computed(()=>sessions.value.find(s=>s.id===programDialog.value?.sessionId))
+const tableDialog=ref<{sessionId:string;database:string;entity?:string}>()
 const tableDialogSession=computed(()=>sessions.value.find(s=>s.id===tableDialog.value?.sessionId))
 const objectDialog=ref<{sessionId:string;node:ExplorerNode;mode:ObjectActionMode}>()
 const objectDialogSession=computed(()=>sessions.value.find(s=>s.id===objectDialog.value?.sessionId))
@@ -111,7 +117,7 @@ function persistWorkspace(){if(restoringWorkspace)return;try{localStorage.setIte
 watch(workspaceSnapshot,persistWorkspace,{deep:true})
 function ordinarySessionBusy(state?:ExplorerState){return !!state&&(state.busy||state.loading.size>0||!!state.baseBusy||!!state.externalQueryTasks?.size||state.tabs.some(tab=>tab.busy))}
 function sessionBusy(state?:ExplorerState){return ordinarySessionBusy(state)||!!state?.catalogBusy}
-function catalogInspectorBlocked(id:string){return busy.value||ordinarySessionBusy(explorers[id])||!!dbDialog.value||!!nativeDialog.value||!!cliDialog.value||!!objectDialog.value||!!tableDialog.value||!!migrationDialog.value||dbMenu.value?.sessionId===id}
+function catalogInspectorBlocked(id:string){return busy.value||ordinarySessionBusy(explorers[id])||!!dbDialog.value||!!nativeDialog.value||!!cliDialog.value||!!objectDialog.value||!!programDialog.value||!!tableDialog.value||!!migrationDialog.value||dbMenu.value?.sessionId===id}
 function selectCatalogObject(id:string,node?:ExplorerNode){const state=explorers[id];if(state)state.catalogSelection=node}
 function workbenchTabChanged(id:string,tab:WorkbenchTab,objectId?:string){
  const state=explorers[id];if(!state)return
@@ -325,7 +331,7 @@ function outsideMenu(event:PointerEvent){if(dbMenu.value&&!dbMenuHost.value?.con
 function menuKey(event:KeyboardEvent){if(event.key==='Escape')closeDbMenu()}
 async function showDbMenu(event:MouseEvent|KeyboardEvent,node?:ExplorerNode,sessionId=current.value||''){
   const session=sessions.value.find(item=>item.id===sessionId)
-  if(!session||databaseCapabilities(session.kind).browser==='keyspace'||busy.value||ordinarySessionBusy(explorers[session.id])||dbDialog.value||nativeDialog.value||objectDialog.value||tableDialog.value||migrationDialog.value)return
+  if(!session||databaseCapabilities(session.kind).browser==='keyspace'||busy.value||ordinarySessionBusy(explorers[session.id])||dbDialog.value||nativeDialog.value||objectDialog.value||tableDialog.value||programDialog.value||migrationDialog.value)return
   if(node&&node.kind!=='database'&&!objectMenu(session.kind,node,!!session.connectionId,session.transaction).length)return
   if((!node||node.kind==='database')&&sessionBusy(explorers[session.id]))return
   event.preventDefault();event.stopPropagation()
@@ -423,19 +429,54 @@ function openCreateObject(id:string,node?:ExplorerNode){
  const state=explorers[id],session=sessions.value.find(s=>s.id===id),scope=node||state?.catalog
  if(!state||!session||!scope?.database||!canCreateObject(session.kind,scope)||session.transaction||busy.value||sessionBusy(state))return
  closeDbMenu();current.value=id
- if(session.kind==='mongodb')objectDialog.value={sessionId:id,node:{...scope,entity:undefined},mode:'create-collection'}
- else tableDialog.value={sessionId:id,database:scope.database}
+ tableDialog.value={sessionId:id,database:scope.database}
 }
-async function tableCreated(name:string){
- const dialog=tableDialog.value
- tableDialog.value=undefined
- if(!dialog)return
+function openPrograms(id:string,node?:ExplorerNode){
+ const state=explorers[id],session=sessions.value.find(s=>s.id===id),scope=node||state?.catalog||state?.selected
+ if(!state||!session||!scope?.database||!programKinds(session.kind).length||session.transaction||busy.value||ordinarySessionBusy(state))return
+ if(state.tabs.some(tab=>tab.node.database===scope.database&&tab.dirty)){error.value='请先保存或关闭已修改的查询。';return}
+ closeDbMenu();programDialog.value={sessionId:id,database:scope.database,...(node?.kind==='view'&&node.entity?{kind:'view' as const,entity:node.entity}:{})}
+}
+async function programChanged(name:string,kind:ProgramKind){
+ const dialog=programDialog.value;if(!dialog)return
  const state=explorers[dialog.sessionId],root=state?.roots.find(n=>n.database===dialog.database)
  if(!state||!root)return
+ if(kind==='view')state.tabs=state.tabs.filter(tab=>tab.dirty||tab.node.kind!=='view'||tab.node.database!==dialog.database||tab.node.entity!==name)
+ if(state.activeObject&&!state.tabs.some(tab=>tab.node.id===state.activeObject))state.activeObject=undefined
+ if(state.children[root.id]||state.catalog?.database===dialog.database)await loadCatalog(dialog.sessionId,root,true)
+ notice.value='操作已完成'
+}
+function openDesignObject(id:string,node?:ExplorerNode){
+ const state=explorers[id],session=sessions.value.find(s=>s.id===id)
+ if(!state||!session||!node?.database||!node.entity||!canDesignObject(session.kind,node)||session.transaction||busy.value||ordinarySessionBusy(state))return
+ if(state.tabs.some(tab=>tab.node.database===node.database&&tab.node.entity===node.entity&&tab.dirty)){error.value='请先保存或关闭已修改的查询。';return}
+ closeDbMenu();current.value=id;tableDialog.value={sessionId:id,database:node.database,entity:node.entity}
+}
+async function tableCreated(name:string){
+ const dialog=tableDialog.value,session=tableDialogSession.value
+ tableDialog.value=undefined
+ if(!dialog||!session)return
+ const state=explorers[dialog.sessionId],root=state?.roots.find(n=>n.database===dialog.database)
+ if(!state||!root)return
+ // Existing data views cache column metadata. Close only clean affected
+ // object tabs after a confirmed schema change; all unrelated editors stay.
+ if(dialog.entity){
+  state.tabs=state.tabs.filter(tab=>tab.node.database!==dialog.database||tab.node.entity!==dialog.entity)
+  if(state.activeObject&&!state.tabs.some(tab=>tab.node.id===state.activeObject))state.activeObject=undefined
+ }
  state.expanded=[...new Set([...state.expanded,root.id])]
- showCatalog(state,root);await loadCatalog(dialog.sessionId,root,true)
- if(explorers[dialog.sessionId]===state)state.catalogSelection=state.children[root.id]?.find(n=>n.entity===name)
- notice.value='表已创建'
+ let parent=root
+ if(session.kind==='mongodb'){
+  if(!state.children[root.id])await loadCatalog(dialog.sessionId,root)
+  parent=state.children[root.id]?.find(n=>n.category==='collections')||mongoCategoryNodes(dialog.database).find(n=>n.category==='collections')!
+  state.expanded=[...new Set([...state.expanded,parent.id])]
+ }
+ showCatalog(state,parent);await loadCatalog(dialog.sessionId,parent,true)
+ if(explorers[dialog.sessionId]===state)state.catalogSelection=state.children[parent.id]?.find(n=>n.entity===name)
+ if(session.kind==='mongodb'){
+  for(const folder of state.children[root.id]||[])if(folder.category==='indexes'&&state.children[folder.id])await loadCatalog(dialog.sessionId,folder,true)
+ }
+ notice.value=session.kind==='mongodb'?dialog.entity?'集合结构已保存':'集合已创建':dialog.entity?'表结构已保存':'表已创建'
 }
 async function runObjectMenu(action:ObjectMenuAction){
  const menu=dbMenu.value,session=dbMenuSession.value,node=menu?.node
@@ -460,6 +501,8 @@ async function runObjectMenu(action:ObjectMenuAction){
  if(action==='index-target'){dbDialog.value={sessionId:id,database,mode:'search',afterSelect:'structure'};return}
  if(action==='schema'||action==='import'||action==='export'){dbDialog.value={sessionId:id,database,mode:action,entity};return}
  if(nativeToolTasks.includes(action as NativeToolTask)){nativeDialog.value={sessionId:id,database,task:action as NativeToolTask,entity:node.kind==='collection'?entity:undefined};return}
+ if(action==='programs'||action==='design-program'){openPrograms(id,node);return}
+ if(action==='design-table'||action==='design-collection'){openDesignObject(id,node);return}
  if(action==='create-table'||action==='create-collection'){openCreateObject(id,node);return}
  if(action==='rename-collection'||action==='drop-collection'||action==='clear-collection'){
   if(state.tabs.some(tab=>tab.node.database===database&&tab.node.entity===entity&&tab.dirty)){error.value='请先保存或关闭已修改的查询。';return}
@@ -507,12 +550,13 @@ async function objectChanged(name?:string){
  for(const folder of Object.values(state.children).flat().filter(n=>n.kind==='mongo-category'&&n.database===database&&n.category==='indexes'))if(state.children[folder.id])await loadCatalog(dialog.sessionId,folder,true)
  notice.value='操作已完成'
 }
-async function dbMenuAction(action:DatabaseMode|'create-object'|'close'|'query'|'refresh'|'native'|'sqlite-backup'|'cli'|'sync-structure'|'transfer-data'){
+async function dbMenuAction(action:DatabaseMode|'programs'|'create-object'|'close'|'query'|'refresh'|'native'|'sqlite-backup'|'cli'|'sync-structure'|'transfer-data'){
   const menu=dbMenu.value, session=dbMenuSession.value
   closeDbMenu()
   if(!menu||!session||current.value!==session.id)return
   const state=explorers[session.id],database=menu.node?.database||''
   if(!state)return
+  if(action==='programs'){openPrograms(session.id,menu.node);return}
   if(action==='create-object'){openCreateObject(session.id,menu.node);return}
   if(action==='sync-structure'||action==='transfer-data'){openMigration(action==='sync-structure'?'schema':'structure-data',session,database);return}
   if(action==='sqlite-backup'){if(databaseCapabilities(session.kind).backup==='file')void task(async()=>{if(await window.dbex.backupSqlite(session.id))notice.value='操作已完成'});return}
@@ -647,15 +691,15 @@ onBeforeUnmount(() => { stopResize?.(); window.removeEventListener('pointerdown'
       </div>
     </nav>
     <div v-if="explorers[session.id]?.catalogVisible" class="workbench-shell catalog-shell">
-      <ObjectList :kind="session.kind" :node="explorers[session.id]?.catalog" :nodes="catalogNodes(explorers[session.id])" :selected-id="explorers[session.id]?.catalogSelection?.id" :inspector-available="!isQueryFolder(explorers[session.id]?.catalog)" :busy="busy||sessionBusy(explorers[session.id])" :can-save-queries="!!session.connectionId" :transaction="session.transaction" @create-object="openCreateObject(session.id)" @select="selectCatalogObject(session.id,$event)" @menu="(event,node)=>showDbMenu(event,node,session.id)" @query-action="(action,node,name)=>catalogQueryAction(session.id,action,node,name)" @open="toggleRoot($event,true,session.id)" @query="openQuery(session.id,explorers[session.id]?.catalog?.database)" @refresh="refreshCatalog(session.id)" />
+      <ObjectList :kind="session.kind" :node="explorers[session.id]?.catalog" :nodes="catalogNodes(explorers[session.id])" :selected-id="explorers[session.id]?.catalogSelection?.id" :inspector-available="!isQueryFolder(explorers[session.id]?.catalog)" :busy="busy||sessionBusy(explorers[session.id])" :can-save-queries="!!session.connectionId" :transaction="session.transaction" @programs="node=>openPrograms(session.id,node)" @create-object="openCreateObject(session.id)" @design-object="node=>openDesignObject(session.id,node)" @select="selectCatalogObject(session.id,$event)" @menu="(event,node)=>showDbMenu(event,node,session.id)" @query-action="(action,node,name)=>catalogQueryAction(session.id,action,node,name)" @open="toggleRoot($event,true,session.id)" @query="openQuery(session.id,explorers[session.id]?.catalog?.database)" @refresh="refreshCatalog(session.id)" />
       <CatalogInspector v-if="!isQueryFolder(explorers[session.id]?.catalog)" :session="session" :node="explorers[session.id]?.catalogSelection" :active="session.id===current" :blocked="catalogInspectorBlocked(session.id)" :revision="explorers[session.id]?.catalogRevision" @busy-change="value=>{if(explorers[session.id])explorers[session.id].catalogBusy=value}" @disconnect="removeSession(session.id)"/>
     </div>
     <DatabaseWorkbench v-if="session.kind!=='clickhouse'" v-show="!explorers[session.id]?.catalogVisible&&!explorers[session.id]?.activeObject" :session="session" :node="session.kind==='redis'?explorers[session.id]?.selected:undefined" :initial-tab="explorers[session.id]?.baseTab" :active="session.id===current&&!explorers[session.id]?.catalogVisible&&!explorers[session.id]?.activeObject" @tab-change="workbenchTabChanged(session.id,$event)" @busy-change="workbenchBusyChanged(session.id,$event)" @update-session="updateSession" @disconnect="removeSession(session.id)" @refresh-tree="refreshRoots(session.id)" />
     <template v-for="item in explorers[session.id]?.tabs||[]" :key="item.node.id">
     <template v-if="item.mounted">
       <SavedQueryEditor v-if="item.node.kind==='saved-query'" v-show="explorers[session.id]?.activeObject===item.node.id" :session="session" :available-sessions="sessions" :node="item.node" :active="session.id===current&&explorers[session.id]?.activeObject===item.node.id" :table-suggestions="Object.values(explorers[session.id]?.children||{}).flat().filter(n=>(n.kind==='table'||n.kind==='view')&&n.database===item.node.database).map(n=>n.label)" @saved="querySaved(session.id,item.node.id,$event)" @busy-change="workbenchBusyChanged(session.id,$event,item.node.id)" @dirty-change="workbenchDirtyChanged(session.id,$event,item.node.id)" @update-session="updateSession" @execution-busy="(id,value)=>workbenchExternalQueryBusy(session.id,item.node.id,id,value)" @disconnect="removeSession($event)" />
-    <ClickHouseWorkbench v-else-if="session.kind==='clickhouse'" v-show="explorers[session.id]?.activeObject===item.node.id" :session="session" :node="item.node" :active="session.id===current&&explorers[session.id]?.activeObject===item.node.id" :initial-tab="item.tab" :requested-tab="item.requestedTab" :tab-request="item.tabRequest" @tab-change="workbenchTabChanged(session.id,$event,item.node.id)" @busy-change="workbenchBusyChanged(session.id,$event,item.node.id)" @dirty-change="workbenchDirtyChanged(session.id,$event,item.node.id)" @update-session="updateSession" @disconnect="removeSession(session.id)" />
-    <DatabaseWorkbench v-else v-show="explorers[session.id]?.activeObject===item.node.id"  :session="session" :node="item.node" :initial-tab="item.tab" :requested-tab="item.requestedTab" :tab-request="item.tabRequest" :active="session.id===current&&explorers[session.id]?.activeObject===item.node.id" :table-suggestions="Object.values(explorers[session.id]?.children || {}).flat().filter(n=>(n.kind==='table'||n.kind==='view')&&n.database===item.node.database).map(n=>n.label)" @tab-change="workbenchTabChanged(session.id,$event,item.node.id)" @busy-change="workbenchBusyChanged(session.id,$event,item.node.id)" @dirty-change="workbenchDirtyChanged(session.id,$event,item.node.id)" @update-session="updateSession" @disconnect="removeSession(session.id)" @refresh-tree="refreshRoots(session.id)" />
+    <ClickHouseWorkbench v-else-if="session.kind==='clickhouse'" v-show="explorers[session.id]?.activeObject===item.node.id" :session="session" :node="item.node" :active="session.id===current&&explorers[session.id]?.activeObject===item.node.id" :initial-tab="item.tab" :requested-tab="item.requestedTab" :tab-request="item.tabRequest" @tab-change="workbenchTabChanged(session.id,$event,item.node.id)" @busy-change="workbenchBusyChanged(session.id,$event,item.node.id)" @dirty-change="workbenchDirtyChanged(session.id,$event,item.node.id)" @update-session="updateSession" @design-object="openDesignObject(session.id,item.node)" @disconnect="removeSession(session.id)" />
+    <DatabaseWorkbench v-else v-show="explorers[session.id]?.activeObject===item.node.id"  :session="session" :node="item.node" :initial-tab="item.tab" :requested-tab="item.requestedTab" :tab-request="item.tabRequest" :active="session.id===current&&explorers[session.id]?.activeObject===item.node.id" :table-suggestions="Object.values(explorers[session.id]?.children || {}).flat().filter(n=>(n.kind==='table'||n.kind==='view')&&n.database===item.node.database).map(n=>n.label)" @tab-change="workbenchTabChanged(session.id,$event,item.node.id)" @busy-change="workbenchBusyChanged(session.id,$event,item.node.id)" @dirty-change="workbenchDirtyChanged(session.id,$event,item.node.id)" @update-session="updateSession" @design-object="openDesignObject(session.id,item.node)" @disconnect="removeSession(session.id)" @refresh-tree="refreshRoots(session.id)" />
     </template>
     </template>
   </section>
@@ -670,6 +714,7 @@ onBeforeUnmount(() => { stopResize?.(); window.removeEventListener('pointerdown'
       <button v-if="dbMenu.node" class="context-action" @click="dbMenuAction('close')">{{ t('关闭数据库') }}</button>
       <button v-if="dbMenuSession && databaseCapabilities(dbMenuSession.kind).databaseAdministration" class="context-action" :disabled="dbMenuSession?.transaction" @click="dbMenuAction('create')">{{ t('新建数据库') }}…</button>
       <button v-if="dbMenu.node&&dbMenuSession&&canCreateObject(dbMenuSession.kind,dbMenu.node)" class="context-action" :disabled="dbMenuSession.transaction" @click="dbMenuAction('create-object')">{{t(dbMenuSession.kind==='mongodb'?'新建集合':'新建表')}}</button>
+      <button v-if="dbMenu.node&&dbMenuSession&&programKinds(dbMenuSession.kind).length" class="context-action" :disabled="dbMenuSession.transaction" @click="dbMenuAction('programs')">{{t('视图与程序对象')}}…</button>
       <button v-if="dbMenu.node && dbMenuSession && databaseCapabilities(dbMenuSession.kind).databaseAdministration" class="context-action danger" :disabled="protectedDatabase(dbMenuSession?.kind || 'mongodb',dbMenu.node.database || '') || dbMenuSession?.transaction" @click="dbMenuAction('drop')">{{ t('删除数据库') }}…</button>
       <template v-if="dbMenu.node"><div class="context-menu-divider"></div><button class="context-action" @click="dbMenuAction('query')">{{ t('新建查询') }}</button><button class="context-action" @click="dbMenuAction('search')">{{ t('查找数据库对象') }}…</button><div class="context-menu-divider"></div><button v-if="dbMenuSession && databaseCapabilities(dbMenuSession.kind).backup==='file'" class="context-action" :disabled="dbMenuSession.transaction" @click="dbMenuAction('sqlite-backup')">{{ t('备份数据库') }}…</button><button v-if="dbMenuSession&&['mysql','mariadb','sqlite'].includes(dbMenuSession.kind)" class="context-action" @click="dbMenuAction('cli')">{{t('原生数据库 CLI')}}…</button><button v-if="dbMenuSession && databaseCapabilities(dbMenuSession.kind).backup==='native-tools'" class="context-action" @click="dbMenuAction('native')">{{ t('外部工具') }}…</button><button v-if="dbMenuSession?.connectionId&&dbMenuSession.kind!=='redis'&&migrationSupported(dbMenuSession.kind)" class="context-action" @click="dbMenuAction('sync-structure')">{{t('结构同步')}}…</button><button v-if="dbMenuSession?.connectionId&&migrationSupported(dbMenuSession.kind)" class="context-action" @click="dbMenuAction('transfer-data')">{{t('数据传输')}}…</button><button v-if="dbMenuSession?.kind!=='clickhouse'" class="context-action" @click="dbMenuAction('schema')">{{ t('导出结构脚本') }}…</button><button v-if="dbMenuSession?.kind!=='clickhouse'" class="context-action" @click="dbMenuAction('import')">{{ t('导入数据') }}…</button><button v-if="dbMenuSession?.kind!=='clickhouse'" class="context-action" @click="dbMenuAction('export')">{{ t('导出数据') }}…</button></template>
       <div class="context-menu-divider"></div><button class="context-action" @click="dbMenuAction('refresh')">{{ t('刷新') }}</button>
@@ -680,7 +725,10 @@ onBeforeUnmount(() => { stopResize?.(); window.removeEventListener('pointerdown'
     <NativeCliDialog v-if="cliDialog&&cliSession" :session="cliSession" :database="cliDialog.database" @close="cliDialog=undefined" @session="updateSession"/>
     <NativeToolDialog v-if="nativeDialog&&nativeSession" :session="nativeSession" :database="nativeDialog.database" :initial-task="nativeDialog.task" :initial-entity="nativeDialog.entity" @close="nativeDialog=undefined" @session="updateSession" @disconnect="removeSession(nativeSession.id);nativeDialog=undefined" />
     <DatabaseActionsDialog v-if="dbDialog && dbDialogSession" :session="dbDialogSession" :database="dbDialog.database" :mode="dbDialog.mode" :initial-entity="dbDialog.entity" :existing="explorers[dbDialog.sessionId]?.roots.map(item=>item.database || item.label) || []" @close="dbDialog=undefined" @changed="databaseChanged" @select="databaseObjectSelected" @session="updateSession" />
-    <TableDesignerDialog v-if="tableDialog&&tableDialogSession" :session="tableDialogSession" :database="tableDialog.database" @close="tableDialog=undefined" @session="updateSession" @created="tableCreated"/>
+    <ProgramDesignerDialog v-if="programDialog&&programDialogSession" :session="programDialogSession" :database="programDialog.database" :kind="programDialog.kind" :entity="programDialog.entity" @close="programDialog=undefined" @session="updateSession" @created="programChanged"/>
+    <CollectionDesignerDialog v-if="tableDialog&&tableDialogSession?.kind==='mongodb'" :session="tableDialogSession" :database="tableDialog.database" :entity="tableDialog.entity" @close="tableDialog=undefined" @session="updateSession" @created="tableCreated"/>
+    <TableAlterDialog v-else-if="tableDialog&&tableDialogSession&&tableDialog.entity" :session="tableDialogSession" :database="tableDialog.database" :entity="tableDialog.entity" @close="tableDialog=undefined" @session="updateSession" @created="tableCreated"/>
+    <TableDesignerDialog v-else-if="tableDialog&&tableDialogSession" :session="tableDialogSession" :database="tableDialog.database" @close="tableDialog=undefined" @session="updateSession" @created="tableCreated"/>
     <ObjectActionDialog v-if="objectDialog&&objectDialogSession" :session="objectDialogSession" :node="objectDialog.node" :mode="objectDialog.mode" @close="objectDialog=undefined" @session="updateSession" @changed="objectChanged" @rename-query="objectRenamedQuery"/>
     <PreferencesDialog v-if="preferencesOpen" v-show="!dialogOpen" :connection-busy="busy" @create-connection="newConnection" @new-window="newWorkspaceWindow" @close="preferencesOpen=false" />
     <ConnectionDialog v-if="dialogOpen" :draft="connectionDraft" @close="dialogOpen = false" @saved="refreshConnections" @connected="startSession" />

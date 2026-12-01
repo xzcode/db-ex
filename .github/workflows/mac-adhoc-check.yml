@@ -15,11 +15,15 @@ on:
       - 'src/renderer/style.css'
       - 'assets/db-ex-icon.svg'
       - '.github/workflows/mac-adhoc-check.yml'
+  push:
+    branches: [master]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   mac-adhoc:
+    if: >-
+      github.event_name != 'push' || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2')
     runs-on: macos-15
     timeout-minutes: 35
     steps:

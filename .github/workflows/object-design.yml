@@ -1,0 +1,68 @@
+name: Native object designer
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: object-design-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  server-design:
+    if: >-
+      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/object-design') || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2'))
+    name: Native create and edit (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {engine: mysql, image: 'mysql:8.0'}
+          - {engine: mysql, image: 'mysql:8.4'}
+          - {engine: mariadb, image: 'mariadb:11.8'}
+          - {engine: mongodb, image: 'mongo:8.0'}
+          - {engine: redis, image: 'redis:7.4'}
+          - {engine: clickhouse, image: 'clickhouse/clickhouse-server:25.8'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npx tsc --noEmit -p tsconfig.m11.json
+      - name: Isolated real mTLS create and edit
+        env:
+          DBEX_OBJECT_DESIGN: '1'
+          ENGINE: ${{ matrix.engine }}
+          IMAGE: ${{ matrix.image }}
+        run: bash scripts/test-m11-engine-docker.sh "$ENGINE" "$IMAGE"
+
+  sqlite-design:
+    if: >-
+      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/object-design') || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2'))
+    name: SQLite structured create and edit
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm run build:main
+      - name: SQLite structured create and edit
+        run: |
+          node --import tsx scripts/test-object-design.ts
+          node --import tsx scripts/test-object-design-rebuild.ts
+          node --import tsx scripts/test-object-design-advanced.ts
+          node --import tsx scripts/test-object-design-program.ts

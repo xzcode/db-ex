@@ -1,4 +1,4 @@
 {
   "extends":"./tsconfig.main.json",
-  "include":["src/main/**/*.ts","src/shared/**/*.ts","scripts/m11-ssh-fixture.ts","scripts/test-m11-*.ts","scripts/test-m12-*.ts","scripts/test-m13-*.ts","scripts/test-admin-*.ts"]
+  "include":["src/main/**/*.ts","src/shared/**/*.ts","scripts/m11-ssh-fixture.ts","scripts/test-m11-*.ts","scripts/test-m12-*.ts","scripts/test-m13-*.ts","scripts/test-admin-*.ts","scripts/test-object-design*.ts","scripts/test-redis-advanced.ts"]
 }

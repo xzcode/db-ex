@@ -1,4 +1,8 @@
-import {createTableSql} from '../../shared/table-designer'
+import {executeServerProgram} from './program-design'
+import {mysqlNativeColumnDraft} from '../../shared/mysql-column-design'
+import {createDesignStatements,editableColumn,designError,type ExistingColumn,type ExistingIndex,type ExistingConstraint} from '../../shared/object-design'
+import {sealDesign,verifyDesign} from './design-snapshot'
+import {parseMysqlShape,recognizedMysqlColumn} from '../migration/mysql-schema'
 import type { Connection } from 'mysql2/promise'
 import type { Connection as CoreConnection, FieldPacket, ResultSetHeader } from 'mysql2'
 import type { MysqlOperation, OperationResult, SqlRow, SqlValue } from '../../shared/types'
@@ -88,13 +92,92 @@ export class MysqlOperations {
     if([charset,collations,defaults,engines].some(v=>v.truncated)||!defaults.values[0])throw Error('INVALID_DATABASE: 无法完整读取服务器创建选项')
     return {charsets:charset.values.map(v=>({name:String(v[0]),defaultCollation:String(v[1])})),collations:collations.values.map(v=>({charset:String(v[0]),name:String(v[1])})),defaultCharset:String(defaults.values[0][0]),defaultCollation:String(defaults.values[0][1]),engines:engines.values.map(v=>String(v[0])).filter(v=>['innodb','myisam','aria','memory'].includes(v.toLowerCase()))}
   }
+  private async checksSupported(signal:AbortSignal){
+    const version=String((await this.query('SELECT VERSION()',[],signal,1,false)).values[0]?.[0]||'')
+    const v=version.replace(/^5\.5\.5-/,'').match(/^(\d+)\.(\d+)\.(\d+)/)
+    if(!v)return false
+    const n=Number(v[1])*1000000+Number(v[2])*1000+Number(v[3])
+    return n>=(this.kind==='mysql'?8000016:10002001)
+  }
+  private async advancedColumns(columns:import('../../shared/table-designer').TableColumnDraft[],signal:AbortSignal){
+    if(!columns.some(c=>c.defaultMode==='expression'||c.generatedMode&&c.generatedMode!=='none'))return
+    const version=String((await this.query('SELECT VERSION()',[],signal,1,false)).values[0]?.[0]||'').replace(/^5\.5\.5-/,'')
+    const v=/^(\d+)\.(\d+)\.(\d+)/.exec(version),n=v?Number(v[1])*1000000+Number(v[2])*1000+Number(v[3]):0
+    if(columns.some(c=>c.defaultMode==='expression')&&n<(this.kind==='mysql'?8000013:10002001))throw designError('服务器版本不支持表达式默认值')
+    if(columns.some(c=>c.generatedMode&&c.generatedMode!=='none')&&n<(this.kind==='mysql'?5007006:10002001))throw designError('服务器版本不支持生成字段')
+  }
+  private async tableDesign(database:string,entity:string,signal:AbortSignal){
+    const target=quoteIdentifier(database)+'.'+quoteIdentifier(entity),params=[database,entity]
+    const metadata=await this.query('SELECT ENGINE,TABLE_TYPE,TABLE_COLLATION,TABLE_COMMENT,ROW_FORMAT FROM information_schema.TABLES WHERE TABLE_SCHEMA=? AND TABLE_NAME=? LIMIT 1',params,signal,1)
+    const info=this.records(metadata)[0]
+    if(!info||!['BASE TABLE','SYSTEM VERSIONED'].includes(String(info.TABLE_TYPE)))throw designError('当前对象不支持修改')
+    const ddl=await this.query('SHOW CREATE TABLE '+target,[],signal,1,false)
+    const definition=String(ddl.values[0]?.[1]||'')
+    if(ddl.truncated||!definition)throw designError('无法完整读取对象结构')
+    const fields=await this.query('SHOW FULL COLUMNS FROM '+target,[],signal,500,false)
+    const keyData=await this.query('SHOW INDEX FROM '+target,[],signal,2000,false)
+    const triggers=await this.query('SELECT TRIGGER_NAME,ACTION_TIMING,EVENT_MANIPULATION,ACTION_STATEMENT FROM information_schema.TRIGGERS WHERE EVENT_OBJECT_SCHEMA=? AND EVENT_OBJECT_TABLE=? ORDER BY TRIGGER_NAME',params,signal,500)
+    const fks=await this.query('SELECT CONSTRAINT_NAME, COLUMN_NAME, REFERENCED_TABLE_SCHEMA, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=? AND TABLE_NAME=? AND REFERENCED_TABLE_NAME IS NOT NULL ORDER BY CONSTRAINT_NAME,ORDINAL_POSITION',params,signal,500)
+    if([fields,keyData,triggers,fks].some(v=>v.truncated))throw designError('无法完整读取对象结构')
+    const shape=parseMysqlShape(entity,definition),checkSupport=await this.checksSupported(signal)
+    const constraints:ExistingConstraint[]=this.records(triggers).map(r=>({name:String(r.TRIGGER_NAME),kind:'trigger',definition:String(r.ACTION_TIMING)+' '+String(r.EVENT_MANIPULATION)+' '+String(r.ACTION_STATEMENT)}))
+    const foreignRows=this.records(fks)
+    for(const name of [...new Set(foreignRows.map(r=>String(r.CONSTRAINT_NAME)))]){
+      const group=foreignRows.filter(r=>r.CONSTRAINT_NAME===name)
+      constraints.push({name,kind:'foreign',definition:group.map(r=>String(r.COLUMN_NAME)+' → '+String(r.REFERENCED_TABLE_SCHEMA)+'.'+String(r.REFERENCED_TABLE_NAME)+'.'+String(r.REFERENCED_COLUMN_NAME)).join(', '),droppable:true})
+    }
+    for(const other of shape?.other||[])if(!/^CONSTRAINT.*FOREIGN KEY/i.test(other)){
+      const named=/^CONSTRAINT\s+(\x60(?:[^\x60]|\x60\x60)+\x60)\s+CHECK\b/i.exec(other)
+      constraints.push({name:named?named[1]!.slice(1,-1).replaceAll(String.fromCharCode(96).repeat(2),String.fromCharCode(96)):'constraint-'+constraints.length,kind:/CHECK/i.test(other)?'check':'other',definition:other,droppable:!!named&&checkSupport})
+    }
+    const keys=this.records(keyData),primary=keys.filter(r=>r.Key_name==='PRIMARY').sort((a,b)=>Number(a.Seq_in_index)-Number(b.Seq_in_index)).map(r=>String(r.Column_name))
+    const columns:ExistingColumn[]=this.records(fields).map(r=>{
+      const extra=String(r.Extra||''),c:ExistingColumn={name:String(r.Field),type:String(r.Type),nullable:r.Null==='YES',key:primary.includes(String(r.Field)),defaultExpression:r.Default===null||r.Default===undefined?undefined:String(r.Default),extra,comment:String(r.Comment||''),collation:r.Collation?String(r.Collation):undefined}
+      const native=shape?.columns.find(v=>v.name===c.name)?.definition
+      if(native&&!foreignRows.some(f=>f.COLUMN_NAME===c.name))c.draft=mysqlNativeColumnDraft(this.kind,c.name,native,c.key)
+      if(native&&(c.draft||recognizedMysqlColumn(c.name,native)))c.nativeDefinition=native
+      c.protected=!c.draft||foreignRows.some(f=>f.COLUMN_NAME===c.name)
+      return c
+    })
+    const indexes:ExistingIndex[]=[...new Set(keys.map(r=>String(r.Key_name)))].map(name=>{
+      const rows=keys.filter(r=>r.Key_name===name).sort((a,b)=>Number(a.Seq_in_index)-Number(b.Seq_in_index))
+      return {name,definition:(name==='PRIMARY'?'PRIMARY':Number(rows[0]?.Non_unique)===0?'UNIQUE':String(rows[0]?.Index_type||''))+' ('+rows.map(r=>String(r.Column_name??r.Expression??'?')+(r.Sub_part?'('+r.Sub_part+')':'')+(r.Collation==='D'?' DESC':'')).join(', ')+')',primary:name==='PRIMARY',columns:rows.filter(r=>typeof r.Column_name==='string').map(r=>String(r.Column_name)),droppable:name!=='PRIMARY'}
+    })
+    const writable=info.TABLE_TYPE==='BASE TABLE'&&!protectedDatabase(this.kind,database)&&['InnoDB','MyISAM','Aria','MEMORY'].some(v=>v.toLowerCase()===String(info.ENGINE).toLowerCase())
+    // The counter is data-dependent. Retain the entire original DDL for
+    // viewing and conflict checking, even if this conservatively rejects a
+    // concurrent auto-increment insert.
+    return sealDesign({kind:this.kind,database,entity,engine:String(info.ENGINE),definition,columns,indexes,constraints,options:{collation:String(info.TABLE_COLLATION||''),comment:String(info.TABLE_COMMENT||''),rowFormat:String(info.ROW_FORMAT||''),checkConstraints:String(checkSupport)},writable,primaryKeys:primary})
+  }
   private async run(operation: MysqlOperation, context: OperationContext, signal: AbortSignal): Promise<OperationResult> {
     switch (operation.action) {
+      case 'program.list':case 'program.load':case 'program.save':case 'program.drop':return executeServerProgram(this.kind,operation,context,{
+       transactionActive:this.transaction,invalidate:()=>this.destroy(),
+       query:async(sql,limit)=>{const result=await this.query(sql,[],signal,limit??1000,false);if(result.truncated)throw Error('PROGRAM_DESIGN: 对象定义过大，无法完整读取');return this.records(result)},
+       command:async(sql)=>{await this.query(sql,[],signal,1,false)}
+      })
+      case 'mysql.tableDesign':return {...emptyResult(''),tableDesign:await this.tableDesign(operation.database,operation.entity,signal)}
+      case 'mysql.alterTable':{
+        requireWrite(context)
+        if(this.transaction)throw Error('TRANSACTION_ACTIVE: 当前已有未完成事务')
+        const actual=await this.tableDesign(operation.database,operation.entity,signal)
+        await this.advancedColumns(operation.changes.flatMap(c=>c.kind==='add-column'||c.kind==='modify-column'?[c.column]:[]),signal)
+        if(operation.changes.some(c=>c.kind==='add-check'||c.kind==='drop-check')&&actual.options.checkConstraints!=='true')throw designError('服务器版本不支持 CHECK 约束')
+        const metadata=operation.changes.some(c=>c.kind==='options')?await this.databaseOptions(signal):undefined
+        const statements=verifyDesign(actual,operation.baseline,operation.changes,metadata)
+        // Server DDL has its own metadata lock. We do not claim distributed
+        // atomicity against an unrelated concurrent administrative DDL.
+        if(statements.length!==1)throw designError()
+        await this.query(statements[0]!,[],signal,1,false)
+        return emptyResult('表结构已保存')
+      }
       case 'mysql.createTable':{
         requireWrite(context)
         if(this.transaction)throw Error('TRANSACTION_ACTIVE: 当前已有未完成事务')
-        const sql=createTableSql(this.kind,operation.database,operation.definition,operation.definition?.engine||operation.definition?.encoding?.charset?await this.databaseOptions(signal):undefined)
-        await this.query(sql,[],signal,1,false)
+        await this.advancedColumns(operation.definition.columns,signal)
+        if(operation.definition?.checks?.length&&!await this.checksSupported(signal))throw designError('服务器版本不支持 CHECK 约束')
+        const [sql]=createDesignStatements(this.kind,operation.database,operation.definition,operation.definition?.engine||operation.definition?.encoding?.charset?await this.databaseOptions(signal):undefined)
+        await this.query(sql!,[],signal,1,false)
         return emptyResult('表已创建')
       }
       case 'mysql.databaseOptions': return {...emptyResult(''),databaseOptions:await this.databaseOptions(signal)}

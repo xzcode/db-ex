@@ -1,4 +1,7 @@
-import {createTableSql} from '../../shared/table-designer'
+import {executeSqliteProgram} from './program-design'
+import {sqliteRebuildInfo,compileSqliteRebuild,needsSqliteRebuild} from '../../shared/sqlite-rebuild'
+import {createDesignStatements,designError,type ExistingColumn,type ExistingConstraint} from '../../shared/object-design'
+import {sealDesign,verifyDesign} from './design-snapshot'
 import { DatabaseSync, backup, type SQLInputValue, type SQLOutputValue } from 'node:sqlite'
 import { realpathSync, statSync } from 'node:fs'
 import type { ExplorerNode, MysqlOperation, OperationResult, SqlRow, SqlValue } from '../../shared/types'
@@ -116,16 +119,96 @@ export class SqliteOperations {
     })
     return {...emptyResult('语句已执行',n),transaction:this.transaction}
   }
+  private rebuildBlock(entity:string){
+    // Keep FK enforcement ON. Never drop a parent table when an incoming
+    // FK could cascade into another table during the transactional swap.
+    for(const table of this.statement("SELECT name FROM main.sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'").iterate()){
+      const incoming=this.statement('SELECT "table" AS parent FROM pragma_foreign_key_list(?)').all(String(table.name))
+      if(incoming.some(r=>String(r.parent).toLowerCase()===entity.toLowerCase()))return 'SQLite 存在引用此表的外键，需要专用迁移'
+    }
+    // External views/triggers are not silently invalidated or rewritten.
+    // Conservative lexical matching also treats ambiguous literals as
+    // possible dependencies; unrelated definitions remain untouched.
+    const name=entity.toLowerCase()
+    for(const row of this.statement("SELECT type,tbl_name,sql FROM main.sqlite_schema WHERE type IN ('view','trigger') AND tbl_name<>?").iterate(entity)){
+      const sql=String(row.sql||'').toLowerCase()
+      const tokens=sql.match(/"(?:[^"]|"")*"|'(?:[^']|'')*'|\x60(?:[^\x60]|\x60\x60)*\x60|\[[^\]]*\]|[A-Za-z_\u0080-\uffff][A-Za-z0-9_$\u0080-\uffff]*/g)||[]
+      if(tokens.some(token=>{const first=token[0]!;return (first==='"'||first==="'"||first.charCodeAt(0)===96?token.slice(1,-1).replaceAll(first+first,first):first==='['?token.slice(1,-1):token)===name}))return 'SQLite 存在依赖视图或外部触发器，需要专用迁移'
+    }
+    return undefined
+  }
+  private executeRebuild(actual:NonNullable<OperationResult['tableDesign']>,changes:import('../../shared/object-design').TableChange[]){
+    const plan=compileSqliteRebuild(actual,changes)
+    const seq=plan.preserveSequence?this.statement('SELECT seq FROM main.sqlite_sequence WHERE name=?').all(actual.entity):[]
+    if(seq.length>1||seq.some(r=>typeof r.seq!=='bigint'||r.seq<0n))throw designError('SQLite 自增序列异常')
+    for(const sql of plan.prepare)this.db.exec(sql)
+    for(const sql of plan.checks)if(Number(this.statement(sql).get()?.mismatch??0)!==0)throw designError('SQLite 重建会改变原始数据或 rowid，已回滚')
+    for(const sql of plan.finish)this.db.exec(sql)
+    if(seq.length){
+      const current=this.statement('SELECT seq FROM main.sqlite_sequence WHERE name=?').all(actual.entity)
+      if(current.length>1||current.some(r=>typeof r.seq!=='bigint'||r.seq<0n))throw designError('SQLite 自增序列异常')
+      const old=seq[0]!.seq as bigint
+      if(!current.length)this.statement('INSERT INTO main.sqlite_sequence(name,seq) VALUES(?,?)').run(actual.entity,old)
+      else if((current[0]!.seq as bigint)<old)this.statement('UPDATE main.sqlite_sequence SET seq=? WHERE name=?').run(old,actual.entity)
+    }
+    if(this.statement('SELECT 1 FROM pragma_foreign_key_check(?) LIMIT 1').get(actual.entity))throw designError('SQLite 外键校验失败，已回滚')
+  }
+  private tableDesign(database:string,entity:string){
+    const row=this.object(database,entity),fields=this.fields(database,entity)
+    const tableInfo=this.statement('SELECT type,wr,strict FROM pragma_table_list WHERE schema=? AND name=?').get(database,entity)
+    const metadata=this.statement("SELECT name,type,sql FROM main.sqlite_schema WHERE tbl_name=? AND type IN ('index','trigger') ORDER BY type,name LIMIT 501").all(entity)
+    const indexRows=this.statement('SELECT name,"unique" AS unique_index,origin,partial FROM pragma_index_list(?,?) ORDER BY name LIMIT 501').all(entity,database)
+    const foreign=this.statement('SELECT id,seq,"table","from","to",on_update,on_delete FROM pragma_foreign_key_list(?) ORDER BY id,seq LIMIT 501').all(entity)
+    if(fields.length>500||metadata.length>500||indexRows.length>500||foreign.length>500||typeof row.sql!=='string')throw designError('无法完整读取对象结构')
+    const indexes=indexRows.map(r=>{
+      const names=this.statement('SELECT name,desc FROM pragma_index_xinfo(?,?) WHERE "key"=1 ORDER BY seqno LIMIT 501').all(String(r.name),database)
+      if(names.length>500)throw designError('无法完整读取对象结构')
+      return {name:String(r.name),definition:String(metadata.find(m=>m.name===r.name)?.sql||((r.origin==='pk'?'PRIMARY KEY':r.unique_index?'UNIQUE':'INDEX')+' ('+names.map(n=>String(n.name)).join(', ')+')')),primary:r.origin==='pk',columns:names.filter(n=>typeof n.name==='string').map(n=>String(n.name)),droppable:r.origin==='c'}
+    })
+    const constraints:ExistingConstraint[]=metadata.filter(m=>m.type==='trigger').map(m=>({name:String(m.name),kind:'trigger',definition:String(m.sql||'')}))
+    for(const id of [...new Set(foreign.map(r=>String(r.id)))]){
+      const f=foreign.filter(r=>String(r.id)===id)
+      constraints.push({name:'FK '+id,kind:'foreign',definition:f.map(r=>String(r.from)+' → '+String(r.table)+'.'+String(r.to)).join(', ')})
+    }
+    const columns:ExistingColumn[]=fields.map(f=>({name:f.name,type:f.type,nullable:!f.notnull,key:f.pk>0n,defaultExpression:f.dflt_value===null?undefined:String(f.dflt_value),extra:f.hidden?'GENERATED/HIDDEN':'',protected:!!f.hidden||foreign.some(r=>r.from===f.name)}))
+    const definition=[row.sql,...metadata.map(m=>m.sql).filter(v=>typeof v==='string')].join(';\n\n'),primaryKeys=this.keys(fields)
+    const writable=row.type==='table'&&tableInfo?.type==='table'
+    const sqliteRebuild=writable?sqliteRebuildInfo({entity,tableSql:row.sql,fields:columns.map((c,i)=>({...c,hidden:!!fields[i]!.hidden})),primary:primaryKeys,indexes:metadata.filter(m=>m.type==='index'&&typeof m.sql==='string').map(m=>({name:String(m.name),sql:String(m.sql)})),triggers:metadata.filter(m=>m.type==='trigger'&&typeof m.sql==='string').map(m=>({name:String(m.name),sql:String(m.sql)})),withoutRowid:tableInfo?.wr===1n,strict:tableInfo?.strict===1n,blocked:this.rebuildBlock(entity),rowidAlias:tableInfo?.wr!==1n&&primaryKeys.length===1&&fields.find(f=>f.name===primaryKeys[0])?.type.toUpperCase()==='INTEGER'&&!indexRows.some(r=>r.origin==='pk')?primaryKeys[0]:undefined}):undefined
+    if(sqliteRebuild){
+      for(const column of columns)column.draft=sqliteRebuild.columns.find(c=>c.name===column.name)?.draft
+      const parsed=sqliteRebuild.constraints.filter(c=>c.kind!=='primary')
+      for(const c of parsed)constraints.push({name:c.name,kind:c.kind==='foreign'?'foreign':c.kind==='check'?'check':'other',definition:c.sql,droppable:sqliteRebuild.available&&['foreign','check'].includes(c.kind)})
+      // Retain PRAGMA metadata as a separate non-editable item only when
+      // inline foreign constraints are not represented by table clauses.
+      if(parsed.filter(c=>c.kind==='foreign').length===new Set(foreign.map(f=>String(f.id))).size){
+        for(let i=constraints.length-1;i>=0;i--)if(constraints[i]!.kind==='foreign'&&!constraints[i]!.droppable&&constraints[i]!.name.startsWith('FK '))constraints.splice(i,1)
+      }
+    }
+    return sealDesign({kind:'sqlite',database,entity,engine:'SQLite',definition,columns,indexes,constraints,options:{strict:String(tableInfo?.strict===1n),withoutRowid:String(tableInfo?.wr===1n),schemaVersion:String(this.statement('PRAGMA main.schema_version').get()?.schema_version)},writable,primaryKeys,sqliteRebuild})
+  }
   execute(op:MysqlOperation,ctx:OperationContext):OperationResult{
     checkAborted(ctx.signal)
     const policy=op.action==='mysql.query'?inspectSqliteSql(op.sql):undefined
-    const writing=policy?.mode==='write'||['mysql.createTable','mysql.begin','mysql.commit','mysql.insert','mysql.update','mysql.updateBatch','mysql.delete','mysql.import'].includes(op.action)
+    const writing=policy?.mode==='write'||['program.save','program.drop','mysql.alterTable','mysql.createTable','mysql.begin','mysql.commit','mysql.insert','mysql.update','mysql.updateBatch','mysql.delete','mysql.import'].includes(op.action)
     if(writing){requireWrite(ctx);this.writable();this.db.exec('PRAGMA query_only=OFF')}
     try{
       switch(op.action){
+        case 'program.list':case 'program.load':case 'program.save':case 'program.drop':return executeSqliteProgram(this.db,op,ctx,this.transaction)
+        case 'mysql.tableDesign':return {...emptyResult(''),tableDesign:this.tableDesign(op.database,op.entity)}
+        case 'mysql.alterTable':{
+          if(this.transaction)throw Error('TRANSACTION_ACTIVE: 当前已有未完成事务')
+          this.db.exec('BEGIN IMMEDIATE')
+          try{
+           const actual=this.tableDesign(op.database,op.entity)
+           const statements=verifyDesign(actual,op.baseline,op.changes)
+           if(needsSqliteRebuild(op.changes))this.executeRebuild(actual,op.changes)
+           else for(const statement of statements)this.db.exec(statement)
+           this.db.exec('COMMIT');return emptyResult('表结构已保存')
+          }catch(error){this.db.exec('ROLLBACK');throw error}
+        }
         case 'mysql.createTable':{
           if(this.transaction)throw Error('TRANSACTION_ACTIVE: 当前已有未完成事务')
-          this.db.exec(createTableSql('sqlite',op.database,op.definition))
+          this.atomic(()=>{for(const sql of createDesignStatements('sqlite',op.database,op.definition))this.db.exec(sql)})
           return emptyResult('表已创建')
         }
         case 'mysql.query':{

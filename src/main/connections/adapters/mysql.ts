@@ -1,3 +1,4 @@
+import {programActions} from '../../../shared/program-design'
 import {openMysqlClient} from '../mysql-client'
 import { metric,metrics } from '../../../shared/object-inspection'
 import type { MysqlOperation } from '../../../shared/types'
@@ -5,9 +6,9 @@ import { MysqlOperations } from '../../operations/mysql'
 import { inspectSql, quoteIdentifier } from '../../operations/sql-policy'
 import type { DatabaseAdapter, OperationAction } from './types'
 
-export const mysqlActions = ['mysql.query','mysql.databaseOptions','mysql.createTable','mysql.createDatabase','mysql.dropDatabase','mysql.browse','mysql.structure','mysql.inspect','mysql.insert','mysql.update','mysql.updateBatch','mysql.delete','mysql.import','mysql.begin','mysql.commit','mysql.rollback'] as const satisfies readonly OperationAction[]
+export const mysqlActions = [...programActions,'mysql.query','mysql.databaseOptions','mysql.tableDesign','mysql.alterTable','mysql.createTable','mysql.createDatabase','mysql.dropDatabase','mysql.browse','mysql.structure','mysql.inspect','mysql.insert','mysql.update','mysql.updateBatch','mysql.delete','mysql.import','mysql.begin','mysql.commit','mysql.rollback'] as const satisfies readonly OperationAction[]
 
-const writes=new Set<OperationAction>(['mysql.createTable','mysql.createDatabase','mysql.dropDatabase','mysql.insert','mysql.update','mysql.updateBatch','mysql.delete','mysql.import','mysql.begin','mysql.commit'])
+const writes=new Set<OperationAction>(['program.save','program.drop','mysql.alterTable','mysql.createTable','mysql.createDatabase','mysql.dropDatabase','mysql.insert','mysql.update','mysql.updateBatch','mysql.delete','mysql.import','mysql.begin','mysql.commit'])
 export function createMysqlFamilyAdapter(kind:'mysql'|'mariadb'):DatabaseAdapter{return {
   kind,
   actions:kind==='mariadb'?[...mysqlActions,'mariadb.object','mariadb.sequenceRestart']:mysqlActions,
