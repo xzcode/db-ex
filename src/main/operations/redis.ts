@@ -1,3 +1,4 @@
+import {redisKeyDefinition,redisRenameDefinition,redisMemberDefinition} from '../../shared/redis-design'
 import type Redis from 'ioredis'
 import type { Cluster } from 'ioredis'
 import { TextDecoder } from 'node:util'
@@ -183,6 +184,43 @@ export class RedisOperations {
       case 'redis.get': {
         const data = await this.get(key(op.key), op.cursor, op.offset)
         return { ...data, redisRowTypes: data.rows.map(() => redisTypeName(data.redisType)) }
+      }
+      case 'redis.createKey':{
+        writable(ctx)
+        const input=redisKeyDefinition(op.definition)
+        key(input.key);args([input.command,input.key,...input.args])
+        // Existence check + native initial value + expiration is atomic.
+        // A static application-owned script is used, not arbitrary user Lua.
+        const script="if redis.call('EXISTS',KEYS[1])~=0 then return 0 end; local p={KEYS[1]}; for i=3,#ARGV do p[#p+1]=ARGV[i] end; local r=redis.call(ARGV[1],unpack(p)); if tonumber(ARGV[2])>0 then local e=redis.pcall('EXPIRE',KEYS[1],ARGV[2]); if type(e)=='table' and e.err then return -1 end end; return 1"
+        const resultValue=await this.client.eval(script,1,input.key,input.command,String(input.ttl),...input.args)
+        if(resultValue===-1)throw Error('PARTIAL_WRITE: Key 已创建，但 TTL 设置失败，请刷新核对')
+        if(resultValue!==1)throw Error('CONFLICT: Key已存在、已删除或值已被修改，请刷新后重试')
+        return result([],{affectedRows:1,message:'Key 已创建'})
+      }
+      case 'redis.designKey':{
+        writable(ctx)
+        const input=redisRenameDefinition(op.key,op.next,op.type,op.ttl)
+        // RENAMENX preserves data and expiry, and never overwrites a target.
+        // Cluster rejects cross-slot rename, rather than emulating it by
+        // a non-atomic cross-node copy/delete.
+        const script="local t=redis.call('TYPE',KEYS[1]).ok; if t~=ARGV[1] then return 0 end; local k=KEYS[1]; if KEYS[1]~=KEYS[2] then if redis.call('RENAMENX',KEYS[1],KEYS[2])~=1 then return 0 end; k=KEYS[2] end; local e=0; if ARGV[2]=='-1' then e=redis.pcall('PERSIST',k) elseif ARGV[2]~='keep' then e=redis.pcall('EXPIRE',k,ARGV[2]) end; if type(e)=='table' and e.err then return KEYS[1]~=KEYS[2] and -1 or -2 end; return 1"
+        const changed=await this.client.eval(script,2,input.source,input.target,input.type,input.ttl===undefined?'keep':String(input.ttl))
+        if(changed===-1)throw Error('PARTIAL_WRITE: Key 已重命名，但 TTL 设置失败，请刷新核对')
+        if(changed===-2)throw Error('OBJECT_DESIGN: TTL 设置失败')
+        if(changed!==1)throw Error('CONFLICT: Key已存在、已删除或值已被修改，请刷新后重试')
+        return result([],{affectedRows:1,message:'Key 属性已保存'})
+      }
+      case 'redis.editMember':{
+        writable(ctx)
+        const edit=redisMemberDefinition(op.edit)
+        key(edit.key);args(edit.args)
+        // All branches are application-owned. Check the current native type
+        // and exact original member/value in the same atomic operation.
+        // Missing or expired keys must not be resurrected by member edits.
+        const script="local k=KEYS[1]; local t=ARGV[1]; local m=ARGV[2]; if redis.call('TYPE',k).ok~=t then return 0 end; if m=='add' then if t=='hash' then return redis.call('HSETNX',k,ARGV[3],ARGV[4]) elseif t=='zset' then return redis.call('ZADD',k,'NX',ARGV[3],ARGV[4]) elseif t=='set' then return redis.call('SADD',k,ARGV[3]) elseif t=='list' then redis.call('RPUSH',k,ARGV[3]); return 1 elseif t=='stream' then redis.call('XADD',k,'*',ARGV[3],ARGV[4]); return 1 end elseif t=='hash' then if redis.call('HGET',k,ARGV[3])~=ARGV[4] then return 0 end; if m=='delete' then return redis.call('HDEL',k,ARGV[3]) end; redis.call('HSET',k,ARGV[3],ARGV[5]); return 1 elseif t=='list' then if redis.call('LINDEX',k,ARGV[3])~=ARGV[4] then return 0 end; redis.call('LSET',k,ARGV[3],ARGV[5]); return 1 elseif t=='zset' then if redis.call('ZSCORE',k,ARGV[3])~=ARGV[4] then return 0 end; if m=='delete' then return redis.call('ZREM',k,ARGV[3]) end; redis.call('ZADD',k,ARGV[5],ARGV[3]); return 1 elseif t=='set' and m=='delete' then return redis.call('SREM',k,ARGV[3]) elseif t=='stream' and m=='delete' then return redis.call('XDEL',k,ARGV[3]) end; return 0"
+        const changed=await this.client.eval(script,1,edit.key,edit.type,edit.mode,...edit.args)
+        if(changed!==1)throw Error('CONFLICT: Key或成员已存在、已删除或值已变化，请刷新后重试')
+        return result([],{affectedRows:1,message:'Key 成员已保存'})
       }
       case 'redis.set': {
         writable(ctx)

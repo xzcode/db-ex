@@ -1,3 +1,5 @@
+import {createHash} from 'node:crypto'
+import {normalizeCollectionSettings,collectionDesignError,type CollectionDesignSnapshot,type CollectionSettings} from '../../shared/collection-design'
 import { BSON, MongoBulkWriteError, type AbstractCursor, type CreateIndexesOptions, type Document, type FindOptions, type UpdateFilter, type IndexDirection, type MongoClient, type Sort } from 'mongodb'
 import type { MongoOperation, OperationResult,MongoFindSettings } from '../../shared/types'
 import type { BsonTypeBranch } from '../../shared/bson-types'
@@ -198,8 +200,40 @@ export class MongoOperations {
     }
   }
 
+  private collectionOptions(settings:unknown,creating:boolean){
+    const s=normalizeCollectionSettings(settings,creating)
+    const validator=objectEjson(s.validator,'集合验证规则')
+    // This is server-evaluated validation; never accept embedded JavaScript.
+    validateReadDocument(validator)
+    return {validator,validationLevel:s.validationLevel,validationAction:s.validationAction,...(s.capped?{capped:true,size:s.size,...(s.max!==undefined?{max:s.max}:{})}:{}),...(s.locale?{collation:{locale:s.locale}}:{})}
+  }
+  private async collectionDesign(database:string,entity:string,signal:AbortSignal):Promise<CollectionDesignSnapshot>{
+    const db=this.client.db(database),rows=await db.listCollections({name:entity},{nameOnly:false,batchSize:1,timeoutMS:TIMEOUT_MS,signal}).toArray(),collection=rows[0]
+    if(!collection||collection.type!=='collection'&&collection.type!=='timeseries')throw collectionDesignError('当前对象不支持修改')
+    const options=collection.options||{},indexRows=await db.collection(entity).listIndexes({timeoutMS:TIMEOUT_MS}).toArray()
+    if(indexRows.length>500)throw collectionDesignError('无法完整读取对象结构')
+    const settings:CollectionSettings={validator:BSON.EJSON.stringify(options.validator||{},{relaxed:false}),validationLevel:['off','strict','moderate'].includes(options.validationLevel)?options.validationLevel:'strict',validationAction:options.validationAction==='warn'?'warn':'error'}
+    const optionText=BSON.EJSON.stringify(options,{relaxed:false}),indexes=indexRows.map(r=>BSON.EJSON.stringify(r,{relaxed:false})).sort()
+    if(Buffer.byteLength(optionText)+Buffer.byteLength(settings.validator)+Buffer.byteLength(JSON.stringify(indexes))>MAX_BYTES)throw collectionDesignError('无法完整读取对象结构')
+    let writable=collection.type==='collection'&&!options.timeseries&&!options.clusteredIndex&&!options.encryptedFields&&!options.capped&&(!options.validationAction||['error','warn'].includes(options.validationAction))
+    try{validateDatabaseName('mongodb',database);validateManagedCollection(entity)}catch{writable=false}
+    const identity=createHash('sha256').update(BSON.EJSON.stringify(collection.info||{},{relaxed:false})).digest('hex')
+    const content={database,entity,identity,settings,options:optionText,indexes,writable}
+    const revision=createHash('sha256').update(JSON.stringify(content)).digest('hex')
+    return {...content,revision}
+  }
   private async run(operation: MongoOperation, context: OperationContext, signal: AbortSignal): Promise<OperationResult> {
     const database = resourceName(operation.database, '数据库')
+    if(operation.action==='mongo.collectionDesign')return {...emptyResult(''),collectionDesign:await this.collectionDesign(database,resourceName(operation.entity,'集合'),signal)}
+    if(operation.action==='mongo.alterCollection'){
+      requireWrite(context);validateDatabaseName('mongodb',database)
+      const entity=validateManagedCollection(operation.entity),actual=await this.collectionDesign(database,entity,signal)
+      if(!actual.writable||JSON.stringify(actual)!==JSON.stringify(operation.baseline))throw collectionDesignError('表结构已变化，请重新加载')
+      const settings=this.collectionOptions(operation.settings,false)
+      checkAborted(signal)
+      await this.client.db(database).command({collMod:entity,...settings},{timeoutMS:TIMEOUT_MS,signal})
+      return emptyResult('集合结构已保存')
+    }
     if (operation.action === 'mongo.createDatabase' || operation.action === 'mongo.dropDatabase') {
       requireWrite(context)
       validateDatabaseName('mongodb', database)
@@ -220,7 +254,7 @@ export class MongoOperations {
       checkAborted(signal)
       if(operation.action==='mongo.createCollection'){
         if(current)throw new Error('INVALID_INPUT: 集合名称已存在')
-        await db.createCollection(entity,{timeoutMS:TIMEOUT_MS})
+        await db.createCollection(entity,{...(operation.settings?this.collectionOptions(operation.settings,true):{}),timeoutMS:TIMEOUT_MS})
         return emptyResult('集合已创建')
       }
       if(!current||current.type!=='collection'||current.options?.capped===true||current.options?.timeseries||current.options?.clusteredIndex)throw new Error('INVALID_DATABASE: 不支持此集合的通用维护')

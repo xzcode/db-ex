@@ -392,3 +392,13 @@ designer and accessible MongoDB collection creation. Local actual-engine
 and UI acceptance passed. See [scope and evidence](ADMIN_CREATE.md).
 Remote compatibility, specialized CI and immutable release remain gated.
 M14 automation is being developed independently and is not included.
+
+### Native object designer refinement (independent feature)
+
+Tab-based visual create/edit workflows for all six supported database
+engines, following Navicat-style object-designer organization while keeping
+DB EX native data models. See [scope and acceptance](OBJECT_DESIGN.md).
+Initial six-engine local acceptance and targeted UI tests passed.
+Advanced constraint/trigger designers, full SQLite table rebuild and
+specialized engine options remain explicit follow-up. Keep separate from
+v1.2.1 publication and M14 automation until exact-candidate CI passes.

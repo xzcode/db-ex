@@ -116,6 +116,8 @@ export interface DataPreview {
   value?: string
 }
 export interface OperationResult extends DataPreview {
+  tableDesign?:import('./object-design').TableDesignSnapshot
+  collectionDesign?:import('./collection-design').CollectionDesignSnapshot
   databaseOptions?: import('./database-admin').DatabaseCreationOptions
   inspection?: ObjectInspection
   totalRows?: string
@@ -157,7 +159,9 @@ export type MysqlOperation =
   | ({ action: 'mysql.query'; database?: string; sql: string; parameters?: SqlValue[]; limit?: number; offset?: number } & Confirmed)
   | ({ action: 'mysql.structure' | 'mysql.inspect' } & Entity)
   | {action:'mysql.databaseOptions'}
-  | ({action:'mysql.createTable';database:string;definition:import('./table-designer').TableDraft} & Confirmed)
+  | ({action:'mysql.tableDesign'} & Entity)
+  | ({action:'mysql.alterTable';baseline:import('./object-design').TableDesignSnapshot;changes:import('./object-design').TableChange[]} & Entity & Confirmed)
+  | ({action:'mysql.createTable';database:string;definition:import('./object-design').ExtendedTableDraft} & Confirmed)
   | ({ action: 'mysql.createDatabase'; database: string; encoding?:import('./database-admin').DatabaseEncoding } & Confirmed)
   | ({ action: 'mysql.dropDatabase'; database: string } & Confirmed)
   | ({ action: 'mysql.browse'; filter: BrowseFilter; countOnly?: boolean; limit?: number; offset?: number } & Entity)
@@ -172,7 +176,10 @@ export type MongoScriptWriteMethod='updateOne'|'updateMany'|'replaceOne'|'delete
 export type MongoOperation =
   | ({ action: 'mongo.createDatabase'; database: string; initialCollection: string } & Confirmed)
   | ({ action: 'mongo.dropDatabase'; database: string } & Confirmed)
-  | ({ action: 'mongo.createCollection' | 'mongo.dropCollection' | 'mongo.clearCollection' } & Entity & Confirmed)
+  | ({ action: 'mongo.createCollection';settings?:import('./collection-design').CollectionSettings } & Entity & Confirmed)
+  | ({ action: 'mongo.dropCollection' | 'mongo.clearCollection' } & Entity & Confirmed)
+  | ({ action:'mongo.collectionDesign' } & Entity)
+  | ({ action:'mongo.alterCollection';baseline:import('./collection-design').CollectionDesignSnapshot;settings:import('./collection-design').CollectionSettings } & Entity & Confirmed)
   | ({ action: 'mongo.renameCollection'; newName:string } & Entity & Confirmed)
   | ({ action: 'mongo.find'; filter?: string; projection?: string; sort?: string; offset?: number; limit?: number; settings?:MongoFindSettings } & Entity)
   | ({ action: 'mongo.count'; filter?: string } & Entity)
@@ -188,6 +195,9 @@ export type MongoOperation =
   | ({ action: 'mongo.dropIndex'; name: string } & Entity & Confirmed)
 export type RedisValueType = 'string' | 'hash' | 'list' | 'set' | 'zset' | 'stream'
 export type RedisOperation =
+  | ({action:'redis.createKey';definition:import('./redis-design').RedisCreateDraft} & Confirmed)
+  | ({action:'redis.editMember';edit:import('./redis-design').RedisMemberEdit} & Confirmed)
+  | ({action:'redis.designKey';key:string;next:string;type:RedisValueType;ttl?:number} & Confirmed)
   | { action: 'redis.scan'; cursor?: string; pattern?: string; node?: string }
   | { action: 'redis.get'; key: string; cursor?: string; offset?: number }
   | { action: 'redis.inspect'; key: string }
@@ -208,7 +218,9 @@ export type ClickHouseChange =
 export type ClickHouseTransferFormat='csv'|'jsonl'|'parquet'|'native'
 export interface ClickHouseTransfer {database:string;entity:string;direction:'import'|'export';format:ClickHouseTransferFormat;fields?:string[];filter?:{field:string;value:string}}
 export type ClickHouseOperation =
-  | ({action:'clickhouse.createTable';database:string;definition:import('./table-designer').TableDraft} & Confirmed)
+  | ({action:'clickhouse.tableDesign'} & Entity)
+  | ({action:'clickhouse.alterTable';baseline:import('./object-design').TableDesignSnapshot;changes:import('./object-design').TableChange[]} & Entity & Confirmed)
+  | ({action:'clickhouse.createTable';database:string;definition:import('./object-design').ExtendedTableDraft} & Confirmed)
   | ({action:'clickhouse.query';database?:string;sql:string;parameters?:Record<string,SqlValue>;limit?:number} & Confirmed)
   | ({action:'clickhouse.browse';limit?:number;offset?:number;sort?:import('./browse-filter').SortRule[];filter?:{field:string;value:string}} & Entity)
   | ({action:'clickhouse.structure'|'clickhouse.inspect'} & Entity)

@@ -6,11 +6,11 @@ import {catalogWidthMin,catalogWidthMax} from '../../shared/catalog-widths'
 import {globalInspectorTab,openGlobalInspector} from '../inspector-preferences'
 import type {DatabaseKind,ExplorerNode} from '../../shared/types'
 import {formatBytes} from '../../shared/object-inspection'
-import {canCreateObject} from '../../shared/database-admin'
+import {canCreateObject,canDesignObject} from '../../shared/database-admin'
 import {isQueryFolder,folderQueryMode} from '../../shared/saved-query'
 import {collectionColumns,tableColumns,queryColumns,nameColumn,objectMetric,sortedObjects,type CatalogColumn} from '../../shared/object-list'
 const props=defineProps<{kind:DatabaseKind;node?:ExplorerNode;nodes:ExplorerNode[];busy?:boolean;canSaveQueries?:boolean;selectedId?:string;inspectorAvailable?:boolean;transaction?:boolean}>()
-const emit=defineEmits<{select:[node?:ExplorerNode];menu:[event:MouseEvent|KeyboardEvent,node:ExplorerNode];open:[node:ExplorerNode];refresh:[];query:[];createObject:[];queryAction:[action:'copy'|'delete'|'export'|'export-sql'|'import'|'rename',node?:ExplorerNode,name?:string]}>()
+const emit=defineEmits<{select:[node?:ExplorerNode];menu:[event:MouseEvent|KeyboardEvent,node:ExplorerNode];open:[node:ExplorerNode];refresh:[];query:[];createObject:[];designObject:[node:ExplorerNode];queryAction:[action:'copy'|'delete'|'export'|'export-sql'|'import'|'rename',node?:ExplorerNode,name?:string]}>()
 const query=ref(''),selected=computed(()=>props.selectedId||''),sortKey=ref('name'),direction=ref<1|-1>(1)
 const scope=computed(()=>[props.kind,props.node?.category||props.node?.kind||'root'].join(':'))
 const scrollHost=ref<HTMLElement>(),viewport=ref(0),draftWidth=ref<{key:string;width:number}>()
@@ -63,6 +63,7 @@ function applyRename(){if(!selectedNode.value||!renameValue.value.trim())return;
   <div class="object-list-toolbar">
    <button class="btn secondary small" type="button" :disabled="busy||!selectedNode" @click="open(selectedNode)"><span aria-hidden="true">▱</span>{{ t('打开') }}</button>
    <button v-if="canCreateObject(kind,node)" class="btn secondary small" type="button" :disabled="busy||transaction" @click="emit('createObject')"><span aria-hidden="true">＋</span>{{t(kind==='mongodb'?'新建集合':'新建表')}}</button>
+   <button v-if="canDesignObject(kind,selectedNode)" class="btn secondary small" type="button" :disabled="busy||transaction" @click="selectedNode&&emit('designObject',selectedNode)">{{t(kind==='mongodb'?'设计集合':'设计表')}}</button>
    <button v-if="node?.database" class="btn secondary small" type="button" :disabled="busy" @click="emit('query')"><span aria-hidden="true">＋</span>{{ t('新建查询') }}</button>
    <template v-if="queryCatalog">
     <button class="btn secondary small" type="button" :disabled="busy||!selectedNode||!canSaveQueries" @click="rename">{{ t('重命名') }}</button>

@@ -1,10 +1,10 @@
 import type {DatabaseKind,ExplorerNode} from './types'
 import {isQueryFolder,folderQueryMode} from './saved-query'
-import {protectedDatabase,validateManagedCollection,canCreateObject} from './database-admin'
+import {protectedDatabase,validateManagedCollection,canCreateObject,canDesignObject} from './database-admin'
 import {catalogInspection} from './catalog-inspection'
 import {migrationSupported} from './migration'
 import type {NativeToolTask} from './preferences'
-export type ObjectMenuAction='open'|'inspect'|'ddl'|'structure'|'query'|'refresh'|'copy-name'|'copy-qualified'|'schema'|'import'|'export'|'create-table'|'create-collection'|'rename-collection'|'drop-collection'|'clear-collection'|'query-copy'|'query-delete'|'query-rename'|'query-import'|'query-export'|'query-export-sql'|'index-target'|'sync-structure'|'transfer-data'|NativeToolTask
+export type ObjectMenuAction='open'|'inspect'|'ddl'|'structure'|'query'|'refresh'|'copy-name'|'copy-qualified'|'schema'|'import'|'export'|'design-table'|'design-collection'|'create-table'|'create-collection'|'rename-collection'|'drop-collection'|'clear-collection'|'query-copy'|'query-delete'|'query-rename'|'query-import'|'query-export'|'query-export-sql'|'index-target'|'sync-structure'|'transfer-data'|NativeToolTask
 export interface ObjectMenuItem {action:ObjectMenuAction;label:string;disabled?:boolean;danger?:boolean;divider?:boolean}
 export function ordinaryMongoCollection(name:string){try{validateManagedCollection(name);return true}catch{return false}}
 export function objectMenu(kind:DatabaseKind,node:ExplorerNode,saved:boolean,transaction=false):ObjectMenuItem[]{
@@ -39,6 +39,7 @@ export function objectMenu(kind:DatabaseKind,node:ExplorerNode,saved:boolean,tra
  add('open',node.kind==='collection'?'打开集合':node.kind==='view'?'打开视图':node.kind==='table'?'打开表':'打开')
  if(!node.readOnly&&(node.kind==='table'||node.kind==='collection'||node.kind==='mongo-indexes'))add('structure',mongo?'查看索引':'结构与索引')
  add('inspect','对象信息');add('ddl','DDL')
+ if(canDesignObject(kind,node))add(mongo?'design-collection':'design-table',mongo?'设计集合':'设计表',{disabled:transaction})
  if(!mongo&&['table','view'].includes(node.kind))add('create-table','新建表',{divider:true,disabled:!canCreateObject(kind,node)||transaction})
  if(mongo&&node.kind==='collection'){
   const managed=!system&&!node.readOnly&&!node.maintenanceRestricted&&!node.metrics?.some(m=>m.label==='已固定'&&m.value==='true')&&ordinaryMongoCollection(node.entity||'')

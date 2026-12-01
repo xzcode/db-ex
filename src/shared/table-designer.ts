@@ -31,13 +31,13 @@ export function newTableColumn(kind:TableKind,name='',primary=false):TableColumn
  return {name,type:kind==='sqlite'?'INTEGER':kind==='clickhouse'?'UInt64':'BIGINT',parameters:'',nullable:!primary,key:primary,autoIncrement:primary&&kind!=='clickhouse',unsigned:false,defaultMode:'none',defaultValue:'',comment:''}
 }
 const bad=(message='表或字段定义无效')=>Error('TABLE_DESIGN: '+message)
-function identifier(kind:TableKind,value:unknown){
+export function designIdentifier(kind:TableKind,value:unknown){
  if(typeof value!=='string'||!value.trim()||value!==value.trim()||[...value].length>(isMysqlFamily(kind)?64:200)||/[\u0000-\u001f\u007f\\]/.test(value))throw bad()
  if(kind==='sqlite'&&value.toLowerCase().startsWith('sqlite_'))throw bad()
  const q=isMysqlFamily(kind)?String.fromCharCode(96):'"'
  return q+value.replaceAll(q,q+q)+q
 }
-function textLiteral(value:unknown,max:number){
+export function designLiteral(value:unknown,max:number){
  if(typeof value!=='string'||value.length>max||/[\u0000-\u001f\u007f\\]/.test(value))throw bad('默认值或注释包含不支持的字符')
  return "'"+value.replaceAll("'","''")+"'"
 }
@@ -76,7 +76,7 @@ function defaultClause(kind:TableKind,c:TableColumnDraft){
   return ' DEFAULT '+value
  }
  if(isMysqlFamily(kind)&&['JSON','TEXT','TINYTEXT','MEDIUMTEXT','LONGTEXT','BLOB','TINYBLOB','MEDIUMBLOB','LONGBLOB','BINARY','VARBINARY'].includes(c.type)||kind==='sqlite'&&c.type==='BLOB')throw bad('此字段类型的字面量默认值请使用 SQL 编辑器')
- return ' DEFAULT '+textLiteral(c.defaultValue,4096)
+ return ' DEFAULT '+designLiteral(c.defaultValue,4096)
 }
 /** Produce one explicitly scoped CREATE TABLE statement from a bounded
  * structured definition. No free-form SQL expressions or engine arguments. */
@@ -85,12 +85,12 @@ export function createTableSql(kind:TableKind,database:string,input:unknown,meta
  if(isMysqlFamily(kind))validateDatabaseName(kind,database)
  else if(kind==='sqlite'&&database!=='main'||kind==='clickhouse'&&['system','information_schema'].includes(database.toLowerCase()))throw bad('不允许操作此数据库')
  const d=input as TableDraft
- const name=identifier(kind,d.name),db=identifier(kind,database)
+ const name=designIdentifier(kind,d.name),db=designIdentifier(kind,database)
  if(!Array.isArray(d.columns)||!d.columns.length||d.columns.length>500)throw bad('至少需要一个字段')
  const keys=new Set<string>(),names=new Set<string>()
  for(const c of d.columns){
   if(!c||typeof c!=='object'||Array.isArray(c)||typeof c.name!=='string'||typeof c.type!=='string'||typeof c.parameters!=='string'||typeof c.nullable!=='boolean'||typeof c.key!=='boolean'||typeof c.autoIncrement!=='boolean'||typeof c.unsigned!=='boolean'||typeof c.defaultValue!=='string'||typeof c.comment!=='string')throw bad()
-  const n=c.name.toLowerCase();identifier(kind,c.name)
+  const n=c.name.toLowerCase();designIdentifier(kind,c.name)
   if(names.has(n))throw bad('字段名称重复')
   names.add(n)
   if(c.key)keys.add(c.name)
@@ -99,33 +99,35 @@ export function createTableSql(kind:TableKind,database:string,input:unknown,meta
  }
  const auto=d.columns.filter(c=>c.autoIncrement)
  if(auto.length>1||auto.length&&(!auto[0]!.key||!integerType(kind,auto[0]!.type)||kind==='clickhouse'||kind==='sqlite'&&keys.size!==1||kind!=='sqlite'&&[...keys][0]!==auto[0]!.name))throw bad('自增字段必须是唯一的自增主键首列')
- const definitions=d.columns.map(c=>{
-  let type=columnType(kind,c)
-  if(kind==='clickhouse'&&c.nullable)type='Nullable('+type+')'
-  let line='  '+identifier(kind,c.name)+' '+type
-  if(c.unsigned)line+=' UNSIGNED'
-  if(kind==='sqlite'&&c.autoIncrement)line+=' PRIMARY KEY AUTOINCREMENT'
-  else if(kind!=='clickhouse')line+=c.nullable?' NULL':' NOT NULL'
-  if(isMysqlFamily(kind)&&c.autoIncrement)line+=' AUTO_INCREMENT'
-  line+=defaultClause(kind,c)
-  if(c.comment){if(kind==='sqlite')throw bad('此数据库不支持字段注释');line+=' COMMENT '+textLiteral(c.comment,1024)}
-  return line
- })
- const keyNames=[...keys].map(n=>identifier(kind,n))
+ const definitions=d.columns.map(c=>designColumnSql(kind,c))
+ const keyNames=[...keys].map(n=>designIdentifier(kind,n))
  if(kind!=='clickhouse'&&keyNames.length&&!(kind==='sqlite'&&auto.length))definitions.push('  PRIMARY KEY ('+keyNames.join(', ')+')')
  let sql='CREATE TABLE '+db+'.'+name+' (\n'+definitions.join(',\n')+'\n)'
  if(isMysqlFamily(kind)){
   const engine=d.engine
   if(engine){if(typeof engine!=='string'||!['innodb','myisam','aria','memory'].includes(engine.toLowerCase())||metadata&&!metadata.engines.includes(engine))throw bad('服务器不支持所选存储引擎');sql+=' ENGINE='+engine}
   sql+=databaseEncodingClause(d.encoding,metadata)
-  if(d.comment)sql+=' COMMENT='+textLiteral(d.comment,2048)
+  if(d.comment)sql+=' COMMENT='+designLiteral(d.comment,2048)
  }else if(kind==='clickhouse'){
   if(d.encoding&&Object.keys(normalizeDatabaseEncoding(d.encoding)).length)throw bad()
   const engine=d.engine||'MergeTree'
   if(!['MergeTree','ReplacingMergeTree'].includes(engine))throw bad('服务器不支持所选存储引擎')
   sql+=' ENGINE='+engine+' ORDER BY '+(keyNames.length?'('+keyNames.join(', ')+')':'tuple()')
-  if(d.comment)sql+=' COMMENT '+textLiteral(d.comment,2048)
+  if(d.comment)sql+=' COMMENT '+designLiteral(d.comment,2048)
  }else if(d.engine||d.comment||d.encoding&&Object.keys(normalizeDatabaseEncoding(d.encoding)).length)throw bad()
  if(sql.length>128*1024)throw bad()
  return sql
+}
+
+export function designColumnSql(kind:TableKind,c:TableColumnDraft){
+  let type=columnType(kind,c)
+  if(kind==='clickhouse'&&c.nullable)type='Nullable('+type+')'
+  let line='  '+designIdentifier(kind,c.name)+' '+type
+  if(c.unsigned)line+=' UNSIGNED'
+  if(kind==='sqlite'&&c.autoIncrement)line+=' PRIMARY KEY AUTOINCREMENT'
+  else if(kind!=='clickhouse')line+=c.nullable?' NULL':' NOT NULL'
+  if(isMysqlFamily(kind)&&c.autoIncrement)line+=' AUTO_INCREMENT'
+  line+=defaultClause(kind,c)
+  if(c.comment){if(kind==='sqlite')throw bad('此数据库不支持字段注释');line+=' COMMENT '+designLiteral(c.comment,1024)}
+  return line
 }

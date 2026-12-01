@@ -1,4 +1,5 @@
-import {createTableSql} from '../../shared/table-designer'
+import {createDesignStatements,designError,type ExistingColumn,type ExistingConstraint} from '../../shared/object-design'
+import {sealDesign,verifyDesign} from './design-snapshot'
 import { DatabaseSync, backup, type SQLInputValue, type SQLOutputValue } from 'node:sqlite'
 import { realpathSync, statSync } from 'node:fs'
 import type { ExplorerNode, MysqlOperation, OperationResult, SqlRow, SqlValue } from '../../shared/types'
@@ -116,16 +117,47 @@ export class SqliteOperations {
     })
     return {...emptyResult('语句已执行',n),transaction:this.transaction}
   }
+  private tableDesign(database:string,entity:string){
+    const row=this.object(database,entity),fields=this.fields(database,entity)
+    const tableInfo=this.statement('SELECT type,wr,strict FROM pragma_table_list WHERE schema=? AND name=?').get(database,entity)
+    const metadata=this.statement("SELECT name,type,sql FROM main.sqlite_schema WHERE tbl_name=? AND type IN ('index','trigger') ORDER BY type,name LIMIT 501").all(entity)
+    const indexRows=this.statement('SELECT name,"unique" AS unique_index,origin,partial FROM pragma_index_list(?,?) ORDER BY name LIMIT 501').all(entity,database)
+    const foreign=this.statement('SELECT id,seq,"table","from","to",on_update,on_delete FROM pragma_foreign_key_list(?) ORDER BY id,seq LIMIT 501').all(entity)
+    if(fields.length>500||metadata.length>500||indexRows.length>500||foreign.length>500||typeof row.sql!=='string')throw designError('无法完整读取对象结构')
+    const indexes=indexRows.map(r=>{
+      const names=this.statement('SELECT name,desc FROM pragma_index_xinfo(?,?) WHERE "key"=1 ORDER BY seqno LIMIT 501').all(String(r.name),database)
+      if(names.length>500)throw designError('无法完整读取对象结构')
+      return {name:String(r.name),definition:String(metadata.find(m=>m.name===r.name)?.sql||((r.origin==='pk'?'PRIMARY KEY':r.unique_index?'UNIQUE':'INDEX')+' ('+names.map(n=>String(n.name)).join(', ')+')')),primary:r.origin==='pk',columns:names.filter(n=>typeof n.name==='string').map(n=>String(n.name)),droppable:r.origin==='c'}
+    })
+    const constraints:ExistingConstraint[]=metadata.filter(m=>m.type==='trigger').map(m=>({name:String(m.name),kind:'trigger',definition:String(m.sql||'')}))
+    for(const id of [...new Set(foreign.map(r=>String(r.id)))]){
+      const f=foreign.filter(r=>String(r.id)===id)
+      constraints.push({name:'FK '+id,kind:'foreign',definition:f.map(r=>String(r.from)+' → '+String(r.table)+'.'+String(r.to)).join(', ')})
+    }
+    const columns:ExistingColumn[]=fields.map(f=>({name:f.name,type:f.type,nullable:!f.notnull,key:f.pk>0n,defaultExpression:f.dflt_value===null?undefined:String(f.dflt_value),extra:f.hidden?'GENERATED/HIDDEN':'',protected:!!f.hidden||foreign.some(r=>r.from===f.name)}))
+    const definition=[row.sql,...metadata.map(m=>m.sql).filter(v=>typeof v==='string')].join(';\n\n')
+    return sealDesign({kind:'sqlite',database,entity,engine:'SQLite',definition,columns,indexes,constraints,options:{strict:String(tableInfo?.strict===1n),withoutRowid:String(tableInfo?.wr===1n)},writable:row.type==='table'&&tableInfo?.type==='table'})
+  }
   execute(op:MysqlOperation,ctx:OperationContext):OperationResult{
     checkAborted(ctx.signal)
     const policy=op.action==='mysql.query'?inspectSqliteSql(op.sql):undefined
-    const writing=policy?.mode==='write'||['mysql.createTable','mysql.begin','mysql.commit','mysql.insert','mysql.update','mysql.updateBatch','mysql.delete','mysql.import'].includes(op.action)
+    const writing=policy?.mode==='write'||['mysql.alterTable','mysql.createTable','mysql.begin','mysql.commit','mysql.insert','mysql.update','mysql.updateBatch','mysql.delete','mysql.import'].includes(op.action)
     if(writing){requireWrite(ctx);this.writable();this.db.exec('PRAGMA query_only=OFF')}
     try{
       switch(op.action){
+        case 'mysql.tableDesign':return {...emptyResult(''),tableDesign:this.tableDesign(op.database,op.entity)}
+        case 'mysql.alterTable':{
+          if(this.transaction)throw Error('TRANSACTION_ACTIVE: 当前已有未完成事务')
+          this.db.exec('BEGIN IMMEDIATE')
+          try{
+           const actual=this.tableDesign(op.database,op.entity)
+           for(const statement of verifyDesign(actual,op.baseline,op.changes))this.db.exec(statement)
+           this.db.exec('COMMIT');return emptyResult('表结构已保存')
+          }catch(error){this.db.exec('ROLLBACK');throw error}
+        }
         case 'mysql.createTable':{
           if(this.transaction)throw Error('TRANSACTION_ACTIVE: 当前已有未完成事务')
-          this.db.exec(createTableSql('sqlite',op.database,op.definition))
+          this.atomic(()=>{for(const sql of createDesignStatements('sqlite',op.database,op.definition))this.db.exec(sql)})
           return emptyResult('表已创建')
         }
         case 'mysql.query':{

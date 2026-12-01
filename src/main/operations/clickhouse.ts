@@ -1,4 +1,5 @@
-import {createTableSql} from '../../shared/table-designer'
+import {createDesignStatements,editableColumn,designError,type ExistingColumn} from '../../shared/object-design'
+import {sealDesign,verifyDesign} from './design-snapshot'
 import type { ClickHouseClient } from '@clickhouse/client'
 import type { ClickHouseSettings } from '@clickhouse/client'
 import {randomUUID} from 'node:crypto'
@@ -122,12 +123,40 @@ export class ClickHouseOperations{
   try{return await streamClickHouse(client,input,path,clickHouseIdentifier(db)+'.'+clickHouseIdentifier(entity),columns,context.signal,options)}
   finally{await client.close().catch(()=>{})}
  }
+ private async tableDesign(database:string,entity:string,context:OperationContext){
+  const params={db:database,table:entity}
+  const meta=await this.select('SELECT engine,create_table_query,sorting_key,partition_key,primary_key,sampling_key,comment FROM system.tables WHERE database={db:String} AND name={table:String} LIMIT 1',params,context,1)
+  const info=meta.rows[0]
+  if(!info||meta.truncated)throw designError('无法完整读取对象结构')
+  const fields=await this.select('SELECT name,type,default_kind,default_expression,comment,is_in_primary_key,is_in_sorting_key,is_in_partition_key,is_in_sampling_key,compression_codec FROM system.columns WHERE database={db:String} AND table={table:String} ORDER BY position LIMIT 501',params,context,500)
+  const indexes=await this.select('SELECT name,type,expr,granularity FROM system.data_skipping_indices WHERE database={db:String} AND table={table:String} ORDER BY name LIMIT 501',params,context,500)
+  if(fields.truncated||indexes.truncated)throw designError('无法完整读取对象结构')
+  const columns:ExistingColumn[]=fields.rows.map(r=>{
+   const key=['is_in_primary_key','is_in_sorting_key','is_in_partition_key','is_in_sampling_key'].some(k=>r[k]==='1')
+   const expression=r.default_expression||'',literal=/^'(?:[^'\\]|'')*'$/.test(expression)?expression.slice(1,-1).replaceAll("''","'"):/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(expression)||/^now\(\)$/i.test(expression)?expression:undefined
+   const simpleDefault=r.default_kind==='DEFAULT'&&(literal!==undefined||expression==='NULL')
+   const c:ExistingColumn={name:r.name!,type:r.type!,nullable:r.type!.startsWith('Nullable('),key,defaultExpression:expression||undefined,extra:r.default_kind||'',comment:r.comment||'',protected:key||!!r.default_kind&&!simpleDefault||!!r.compression_codec}
+   if(!c.protected){c.draft=editableColumn('clickhouse',c,literal);if(c.draft&&expression==='NULL')c.draft.defaultMode='null'}
+   return c
+  })
+  return sealDesign({kind:'clickhouse',database,entity,engine:info.engine!,definition:info.create_table_query!,columns,indexes:indexes.rows.map(r=>({name:r.name!,definition:r.type+' ('+r.expr+') GRANULARITY '+r.granularity,droppable:true,columns:columns.filter(c=>r.expr===c.name).map(c=>c.name)})),constraints:[],options:{sortingKey:info.sorting_key||'',partitionKey:info.partition_key||'',primaryKey:info.primary_key||'',samplingKey:info.sampling_key||'',comment:info.comment||''},writable:['MergeTree','ReplacingMergeTree'].includes(info.engine!)&&!['system','information_schema'].includes(database.toLowerCase())})
+ }
  async execute(op:ClickHouseOperation,context:OperationContext):Promise<OperationResult>{
+  if(op.action==='clickhouse.tableDesign')return {columns:[],rows:[],tableDesign:await this.tableDesign(op.database,op.entity,context)}
+  if(op.action==='clickhouse.alterTable'){
+   requireWrite(context);userDatabase(op.database)
+   const actual=await this.tableDesign(op.database,op.entity,context)
+   const statements=verifyDesign(actual,op.baseline,op.changes)
+   if(statements.length!==1)throw designError()
+   const client=this.clientForDatabase(op.database)
+   try{const id=randomUUID();await client.command({query:statements[0]!,query_id:id,abort_signal:context.signal,clickhouse_settings:{...WRITE_SETTINGS,mutations_sync:'1'}});return {columns:[],rows:[],queryId:id,message:'表结构已保存'}}
+   finally{await client.close().catch(()=>{})}
+  }
   if(op.action==='clickhouse.createTable'){
    requireWrite(context)
    const db=resourceName(op.database,'数据库');userDatabase(db)
-   const sql=createTableSql('clickhouse',db,op.definition),client=this.clientForDatabase(db)
-   try{const id=randomUUID();await client.command({query:sql,query_id:id,abort_signal:context.signal,clickhouse_settings:WRITE_SETTINGS});return {columns:[],rows:[],queryId:id,message:'表已创建'}}
+   const [sql]=createDesignStatements('clickhouse',db,op.definition),client=this.clientForDatabase(db)
+   try{const id=randomUUID();await client.command({query:sql!,query_id:id,abort_signal:context.signal,clickhouse_settings:WRITE_SETTINGS});return {columns:[],rows:[],queryId:id,message:'表已创建'}}
    finally{await client.close().catch(()=>{})}
   }
   if(op.action==='clickhouse.query'){

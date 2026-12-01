@@ -4,7 +4,10 @@ import {t,localize} from '../i18n'
 import type {SessionInfo} from '../../shared/types'
 import type {DatabaseCreationOptions} from '../../shared/database-admin'
 import {isMysqlFamily} from '../../shared/relational-capabilities'
-import {createTableSql,integerType,newTableColumn,supportsTableDesigner,tableTypes,typeParameters,type TableDraft,type TableColumnDraft,type TableKind} from '../../shared/table-designer'
+import {integerType,newTableColumn,supportsTableDesigner,tableTypes,typeParameters,type TableDraft,type TableColumnDraft,type TableKind} from '../../shared/table-designer'
+import {createDesignStatements,type ExtendedTableDraft,type DesignIndex,type DesignForeignKey} from '../../shared/object-design'
+import DesignIndexFields from './DesignIndexFields.vue'
+import DesignForeignFields from './DesignForeignFields.vue'
 import DatabaseEncodingFields from './DatabaseEncodingFields.vue'
 const props=defineProps<{session:SessionInfo;database:string}>()
 const emit=defineEmits<{close:[];session:[session:SessionInfo];created:[name:string]}>()
@@ -16,9 +19,13 @@ const name=ref(''),engine=ref(clickHouse.value?'MergeTree':''),charset=ref(''),c
 const columns=ref<TableColumnDraft[]>([newTableColumn(kind.value,'id',true)])
 const options=ref<DatabaseCreationOptions>(),busy=ref(false),writable=ref(props.session.writable),error=ref(''),loadingOptions=ref(false)
 const engines=computed(()=>clickHouse.value?['MergeTree','ReplacingMergeTree']:options.value?.engines||[])
-const draft=computed<TableDraft>(()=>({name:name.value,columns:columns.value,...(engine.value?{engine:engine.value}:{}),...(charset.value?{encoding:{charset:charset.value,...(collation.value?{collation:collation.value}:{})}}:{}),...(comment.value?{comment:comment.value}:{})}))
+const tab=ref('fields'),indexes=ref<DesignIndex[]>([]),foreignKeys=ref<DesignForeignKey[]>([]),partitionColumns=ref<string[]>([])
+const index=ref<DesignIndex>({name:'',columns:[],unique:false,...(kind.value==='clickhouse'?{method:'minmax',granularity:4}:{})})
+const foreign=ref<DesignForeignKey>({name:'',columns:[],parent:'',parentColumns:[],onDelete:'RESTRICT',onUpdate:'RESTRICT'})
+const fieldNames=computed(()=>columns.value.map(c=>c.name).filter(Boolean))
+const draft=computed<ExtendedTableDraft>(()=>({name:name.value,columns:columns.value,...(engine.value?{engine:engine.value}:{}),...(charset.value?{encoding:{charset:charset.value,...(collation.value?{collation:collation.value}:{})}}:{}),...(comment.value?{comment:comment.value}:{}),...(indexes.value.length?{indexes:indexes.value}:{}),...(foreignKeys.value.length?{foreignKeys:foreignKeys.value}:{}),...(partitionColumns.value.length?{partitionColumns:partitionColumns.value}:{})}))
 const preview=computed(()=>{
- try{return {sql:createTableSql(kind.value,props.database,draft.value,options.value),error:''}}
+ try{return {sql:createDesignStatements(kind.value,props.database,draft.value,options.value).join(';\n\n'),error:''}}
  catch(e){return {sql:'',error:e instanceof Error?e.message:String(e)}}
 })
 async function loadOptions(){
@@ -50,7 +57,7 @@ function move(index:number,offset:number){const next=index+offset;if(next<0||nex
 async function unlock(){if(busy.value)return;busy.value=true;error.value='';try{const session=await window.dbex.setWriteAccess(props.session.id,true);writable.value=session.writable;emit('session',session)}catch(e){error.value=e instanceof Error?e.message:String(e)}finally{busy.value=false}}
 async function submit(){
  if(busy.value||!writable.value||props.session.transaction||!preview.value.sql)return
- const definition=JSON.parse(JSON.stringify(draft.value)) as TableDraft
+ const definition=JSON.parse(JSON.stringify(draft.value)) as ExtendedTableDraft
  busy.value=true;error.value=''
  try{
   await window.dbex.execute(props.session.id,clickHouse.value?{action:'clickhouse.createTable',database:props.database,definition,confirmed:true}:{action:'mysql.createTable',database:props.database,definition,confirmed:true})
@@ -62,17 +69,18 @@ onMounted(()=>{if(sqlFamily.value)void loadOptions()})
 <template>
  <Teleport to="body"><div class="modal-backdrop" @keydown.esc.stop="!busy&&emit('close')"><section class="dialog table-designer" role="dialog" aria-modal="true" :aria-label="t('新建表')">
   <header class="dialog-header"><div><span class="eyebrow">{{session.name}} / {{database}} · {{session.kind}}</span><h2>{{t('新建表')}}</h2></div><button class="icon-button" :aria-label="t('关闭')" :disabled="busy" @click="emit('close')">×</button></header>
+  <div class="object-designer-tabs"><button v-for="item in [{key:'fields',label:'字段'},{key:'indexes',label:'索引'},...(!clickHouse?[{key:'foreign',label:'外键'}]:[]),{key:'options',label:'表选项'},{key:'preview',label:'SQL 预览'}]" :key="item.key" :class="{active:tab===item.key}" @click="tab=item.key">{{t(item.label)}}</button></div>
   <div class="table-designer-body">
    <div v-if="!writable" class="editor-toolbar"><span class="muted-text">{{t('当前会话只读，请先点击右上角“启用写入”。')}}</span><button class="btn secondary small" :disabled="busy" @click="unlock">{{t('解锁此会话')}}</button></div>
    <p v-if="error" role="alert" class="inline-message error">{{localize(error)}}</p>
-   <div class="table-create-options">
+   <div class="table-create-options" v-if="tab==='fields'||tab==='options'">
     <label class="field">{{t('表名称')}}<input v-model="name" :aria-label="t('表名称')" :disabled="busy" :maxlength="sqlFamily?64:200" autofocus/></label>
     <label v-if="!sqlite" class="field">{{t('存储引擎')}}<select v-model="engine" :aria-label="t('存储引擎')" :disabled="busy||(sqlFamily&&!options)"><option v-if="sqlFamily" value="">{{t('服务器默认值')}}</option><option v-for="v in engines" :key="v" :value="v">{{v}}</option></select></label>
     <DatabaseEncodingFields v-if="sqlFamily" v-model:charset="charset" v-model:collation="collation" :options="options" :loading="loadingOptions" :disabled="busy" inherit/>
     <label v-if="!sqlite" class="field table-comment">{{t('表注释')}}<input v-model="comment" :aria-label="t('表注释')" maxlength="2048" :disabled="busy"/></label>
    </div>
    <p v-if="sqlFamily&&!options&&!loadingOptions" class="helper">{{t('无法读取创建选项时可以使用服务器默认值。')}} <button class="btn secondary small" :disabled="busy" @click="loadOptions">{{t('刷新')}}</button></p>
-   <div class="table-designer-toolbar"><strong>{{t('字段')}}</strong><button class="btn secondary small" type="button" :disabled="busy||columns.length>=500" @click="addColumn">＋ {{t('添加字段')}}</button><span class="muted-text">{{columns.length}} {{t('个字段')}}</span></div>
+   <template v-if="tab==='fields'"><div class="table-designer-toolbar"><strong>{{t('字段')}}</strong><button class="btn secondary small" type="button" :disabled="busy||columns.length>=500" @click="addColumn">＋ {{t('添加字段')}}</button><span class="muted-text">{{columns.length}} {{t('个字段')}}</span></div>
    <div class="table-designer-grid"><table><thead><tr><th>{{t('字段名称')}}</th><th>{{t('字段类型')}}</th><th>{{t('长度 / 精度')}}</th><th>{{t(clickHouse?'排序键':'主键')}}</th><th>NULL</th><th v-if="!clickHouse">{{t('自增')}}</th><th v-if="sqlFamily">UNSIGNED</th><th>{{t('默认值')}}</th><th v-if="!sqlite">{{t('注释')}}</th><th>{{t('操作')}}</th></tr></thead><tbody>
     <tr v-for="(column,i) in columns" :key="i">
      <td><input v-model="column.name" :aria-label="t('字段名称')+' '+(i+1)" maxlength="200" :disabled="busy"/></td>
@@ -88,6 +96,16 @@ onMounted(()=>{if(sqlFamily.value)void loadOptions()})
     </tr>
    </tbody></table></div>
    <p v-if="clickHouse" class="helper">{{t('ClickHouse 排序键不保证唯一性；未选排序键时使用 ORDER BY tuple()。')}}</p>
+   </template>
+   <template v-else-if="tab==='indexes'">
+    <div class="design-record-grid"><table><thead><tr><th>{{t('索引名称')}}</th><th>{{t('索引字段')}}</th><th>{{t('类型')}}</th><th>{{t('操作')}}</th></tr></thead><tbody><tr v-for="(i,n) in indexes" :key="n"><td>{{i.name}}</td><td>{{i.columns.map(c=>c.name+' '+c.direction).join(', ')}}</td><td>{{i.method|| (i.unique?'UNIQUE':'INDEX')}}</td><td><button class="btn danger-text small" :disabled="busy" @click="indexes.splice(n,1)">{{t('移除')}}</button></td></tr></tbody></table></div>
+    <DesignIndexFields v-model="index" :kind="kind" :fields="fieldNames" :disabled="busy"/><div class="design-toolbar"><button class="btn secondary" :disabled="busy||!index.name||!index.columns.length" @click="indexes.push(JSON.parse(JSON.stringify(index)))">{{t('添加索引')}}</button></div>
+   </template>
+   <template v-else-if="tab==='foreign'">
+    <div class="design-record-grid"><table><thead><tr><th>{{t('外键名称')}}</th><th>{{t('引用表')}}</th><th>{{t('字段映射')}}</th><th>{{t('操作')}}</th></tr></thead><tbody><tr v-for="(f,n) in foreignKeys" :key="n"><td>{{f.name}}</td><td>{{f.parent}}</td><td>{{f.columns.join(', ')}} → {{f.parentColumns.join(', ')}}</td><td><button class="btn danger-text small" :disabled="busy" @click="foreignKeys.splice(n,1)">{{t('移除')}}</button></td></tr></tbody></table></div>
+    <DesignForeignFields v-model="foreign" :fields="fieldNames" :disabled="busy"/><div class="design-toolbar"><button class="btn secondary" :disabled="busy||!foreign.name||!foreign.parent||!foreign.columns.length" @click="foreignKeys.push(JSON.parse(JSON.stringify(foreign)))">{{t('添加外键')}}</button></div>
+   </template>
+   <template v-else-if="tab==='options'&&clickHouse"><div class="design-property-grid"><strong>{{t('分区键')}}</strong><div class="design-checks"><label v-for="f in fieldNames" :key="f"><input v-model="partitionColumns" :value="f" type="checkbox" :disabled="busy"/>{{f}}</label></div></div></template>
    <div class="table-create-preview"><strong>{{t('DDL 预览')}}</strong><pre v-if="preview.sql">{{preview.sql}};</pre><p v-else class="muted-text">{{name.trim()?localize(preview.error):t('输入表名并设置字段后预览 DDL。')}}</p></div>
   </div>
   <footer class="dialog-footer"><button class="btn secondary" :disabled="busy" @click="emit('close')">{{t('取消')}}</button><button class="btn primary" :disabled="busy||!writable||session.transaction||!preview.sql" @click="submit">{{t('创建表')}}</button></footer>

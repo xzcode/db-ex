@@ -144,6 +144,13 @@ async function installBridge(page: Page) {
       },
       async execute(id: string, op: any) {
         calls.push({ sessionId: id, ...op })
+        if(op.action==='mysql.tableDesign'||op.action==='clickhouse.tableDesign'){
+         return {columns:[],rows:[],tableDesign:{kind:id==='ch'?'clickhouse':id==='maria'?'mariadb':'mysql',database:op.database,entity:op.entity,engine:id==='ch'?'MergeTree':'InnoDB',definition:'CREATE TABLE users (id BIGINT PRIMARY KEY, name VARCHAR(64))',revision:'fixture-schema',writable:true,columns:[{name:'id',type:'BIGINT',key:true,nullable:false},{name:'name',type:'VARCHAR(64)',key:false,nullable:true,draft:{name:'name',type:'VARCHAR',parameters:'64',nullable:true,key:false,autoIncrement:false,unsigned:false,defaultMode:'none',defaultValue:'',comment:''}}],indexes:[{name:'PRIMARY',definition:'PRIMARY (id)',primary:true,columns:['id'],droppable:false}],constraints:[],options:{comment:'fixture'}}}
+        }
+        if(op.action==='mysql.alterTable'||op.action==='clickhouse.alterTable')return {columns:[],rows:[],message:'表结构已保存'}
+        if(op.action==='mongo.collectionDesign')return {columns:[],rows:[],collectionDesign:{database:op.database,entity:op.entity,revision:'fixture-collection',identity:'fixture-id',settings:{validator:'{}',validationLevel:'strict',validationAction:'error'},options:'{}',indexes:['{"name":"_id_","key":{"_id":1}}'],writable:true}}
+        if(op.action==='mongo.alterCollection')return {columns:[],rows:[],message:'集合结构已保存'}
+        if(op.action==='redis.createKey'||op.action==='redis.designKey'||op.action==='redis.editMember')return {columns:[],rows:[],message:'操作已完成'}
         if(op.action==='mysql.databaseOptions')return {columns:[],rows:[],databaseOptions:{defaultCharset:'utf8mb4',defaultCollation:'utf8mb4_general_ci',charsets:[{name:'utf8mb4',defaultCollation:'utf8mb4_general_ci'},{name:'latin1',defaultCollation:'latin1_swedish_ci'}],collations:[{name:'utf8mb4_general_ci',charset:'utf8mb4'},{name:'utf8mb4_bin',charset:'utf8mb4'},{name:'latin1_swedish_ci',charset:'latin1'}],engines:['InnoDB','MyISAM']}}
         if(op.action==='mysql.createTable'||op.action==='clickhouse.createTable'||op.action==='mongo.createCollection'){
          const key=id+':'+op.database,name=op.definition?.name||op.entity
@@ -915,6 +922,65 @@ test('MongoDB classified explorer and saved query library',async({page})=>{
   await expect(page.locator('[data-object-category="pipelines"]')).toBeVisible()
 })
 
+test('object designer: edit a table using staged native structure changes',async({page})=>{
+ await connect(page,'MySQL Local')
+ const tree=page.locator('.resource-list[data-active-session="true"]')
+ await tree.locator('.resource-node[data-object-kind="database"]').first().click()
+ await tree.locator('.resource-node[data-object-kind="table"]').filter({hasText:'users'}).click({button:'right'})
+ await page.locator('.database-context-menu').getByRole('button',{name:'设计表',exact:true}).click()
+ const designer=page.getByRole('dialog',{name:'设计表',exact:true})
+ await expect(designer.locator('.design-record-grid')).toContainText('VARCHAR(64)')
+ await designer.getByRole('button',{name:/添加字段/}).click()
+ await designer.getByLabel('字段名称',{exact:true}).fill('remark')
+ await designer.getByLabel('字段类型',{exact:true}).selectOption('VARCHAR')
+ await designer.getByLabel('长度 / 精度',{exact:true}).fill('128')
+ await designer.getByRole('button',{name:'加入修改计划',exact:true}).click()
+ await expect(designer.locator('.design-queue')).toContainText('remark')
+ await designer.locator('.object-designer-tabs').getByRole('button',{name:'SQL 预览',exact:true}).click()
+ await expect(designer.locator('.design-ddl')).toContainText('ADD COLUMN')
+ await expect(designer.locator('.design-ddl')).toContainText('VARCHAR(128)')
+ expect(await page.evaluate(()=>((window as any).__dbexCalls as any[]).some(c=>c.action==='mysql.alterTable'))).toBe(false)
+ await designer.getByRole('button',{name:'解锁此会话',exact:true}).click()
+ await designer.getByRole('button',{name:'保存结构',exact:true}).click()
+ await expect(designer).toHaveCount(0)
+ await expect.poll(()=>page.evaluate(()=>((window as any).__dbexCalls as any[]).find(c=>c.action==='mysql.alterTable'))).toMatchObject({database:'app',entity:'users',confirmed:true,baseline:{revision:'fixture-schema'},changes:[{kind:'add-column',column:{name:'remark',type:'VARCHAR',parameters:'128'}}]})
+})
+test('object designer: Mongo collection validation edit is staged until save',async({page})=>{
+ await connect(page,'Mongo Local')
+ const tree=page.locator('.resource-list[data-active-session="true"]')
+ await tree.locator('.resource-node[data-object-kind="database"]').first().click()
+ await tree.locator('.resource-node[data-object-category="collections"]').click()
+ await tree.locator('.resource-node[data-object-kind="collection"]').filter({hasText:'users'}).click({button:'right'})
+ await page.locator('.database-context-menu').getByRole('button',{name:'设计集合',exact:true}).click()
+ const designer=page.getByRole('dialog',{name:'设计集合',exact:true})
+ await designer.locator('.object-designer-tabs').getByRole('button',{name:'验证规则',exact:true}).click()
+ await designer.getByRole('button',{name:'JSON Schema 示例',exact:true}).click()
+ await expect(designer.getByLabel('Validator',{exact:true})).toHaveValue(/\$jsonSchema/)
+ await designer.locator('.object-designer-tabs').getByRole('button',{name:'命令预览',exact:true}).click()
+ await expect(designer.locator('.design-ddl')).toContainText('collMod')
+ await designer.getByRole('button',{name:'启用写入',exact:true}).click()
+ await designer.getByRole('button',{name:'保存结构',exact:true}).click()
+ await expect(designer).toHaveCount(0)
+ await expect.poll(()=>page.evaluate(()=>((window as any).__dbexCalls as any[]).find(c=>c.action==='mongo.alterCollection'))).toMatchObject({database:'app',entity:'users',baseline:{revision:'fixture-collection'},confirmed:true})
+})
+test('object designer: Redis new native Key with visual initial members and TTL',async({page})=>{
+ await connect(page,'Redis Local')
+ await page.getByRole('button',{name:'新建 Key',exact:true}).click()
+ const designer=page.getByRole('dialog',{name:'新建 Key',exact:true})
+ await designer.getByLabel('Redis Key 名称',{exact:true}).fill('fixture:hash')
+ await designer.getByLabel('类型',{exact:true}).selectOption('hash')
+ await designer.locator('input[type="number"]').fill('120')
+ await designer.getByRole('button',{name:'配置初始值',exact:true}).click()
+ const row=designer.locator('.design-record-grid tbody tr').first()
+ await row.locator('input').nth(0).fill('name')
+ await row.locator('input').nth(1).fill('value')
+ await designer.locator('.object-designer-tabs').getByRole('button',{name:'命令预览',exact:true}).click()
+ await expect(designer.locator('.design-ddl')).toContainText('HSET')
+ await designer.getByRole('button',{name:'启用写入',exact:true}).click()
+ await designer.getByRole('button',{name:'新建 Key',exact:true}).click()
+ await expect(designer).toHaveCount(0)
+ await expect.poll(()=>page.evaluate(()=>((window as any).__dbexCalls as any[]).find(c=>c.action==='redis.createKey'))).toMatchObject({definition:{key:'fixture:hash',type:'hash',ttl:120,rows:[{field:'name',value:'value',score:'0'}]},confirmed:true})
+})
 test('admin: connected context menu directly creates databases with live encoding choices',async({page})=>{
  const row=page.locator('.connection-item[data-connection-id="sql"]')
  await connect(page,'MySQL Local')
