@@ -2,6 +2,8 @@ name: Native object designer
 on:
   pull_request:
     branches: [master]
+  push:
+    branches: [master]
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,7 +13,7 @@ concurrency:
 jobs:
   server-design:
     if: >-
-      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/object-design')
+      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/object-design') || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2'))
     name: Native create and edit (${{ matrix.image }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -44,7 +46,7 @@ jobs:
 
   sqlite-design:
     if: >-
-      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/object-design')
+      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/object-design') || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2'))
     name: SQLite structured create and edit
     runs-on: ubuntu-latest
     timeout-minutes: 12

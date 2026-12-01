@@ -3,15 +3,20 @@
 ## Development and release status
 
 The native object-design feature is developed on `feature/object-design-native`
-([PR #25](https://github.com/xzcode/db-ex/pull/25)), based on the separately
-accepted v1.2.1 administration patch. The package version remains **1.2.1**
-until a release candidate is selected. These changes do not replace existing
-release assets and do not include M14 automation.
+([PR #25](https://github.com/xzcode/db-ex/pull/25)). Batches 1–8 have an accepted
+implementation baseline at `74685da` and form the scope of **v1.2.2**. Each new
+versioned head requires fresh acceptance before publication. The prior public
+upgrade baseline is v1.2.1, published from `946bf9b` on 2026-12-01 at 03:38 UTC
+with eight assets. Existing release assets remain unchanged, and M14 automation
+is separate. Actual release availability is recorded in
+[Releases](https://github.com/xzcode/db-ex/releases).
 
-This document describes the current implementation, including batches 3–8.
-Historical validation is separated from the acceptance required for the new
-candidate. Passing checks on an earlier commit does not validate later changes;
-see [Acceptance and evidence](#acceptance-and-evidence).
+This document describes the accepted feature scope and the release work that
+follows it. Baseline validation is separated from the acceptance required for
+the new candidate. Passing checks on an earlier commit does not validate later
+changes or rule out subsequent findings; see
+[Acceptance and evidence](#acceptance-and-evidence) and the
+[v1.2.2 release notes](RELEASE_v1.2.2.md).
 
 The workflow is informed by Navicat's [Object Designer](https://www.navicat.com/en/products/object-designer?product=navicat-for-mysql),
 [MongoDB overview](https://www3.navicat.com/en/what-is-navicat-for-mongodb), and
@@ -219,6 +224,13 @@ SCAN remains a cursor scan rather than a consistent snapshot. List insert/delete
 may perform native linear work on the selected list; no complete list is copied
 to the renderer for those operations.
 
+Pagination advances over delivered rows when a page reaches its display budget.
+List offsets and Stream cursors advance only over those rows; Hash/Set/ZSet
+retain the native SCAN cursor plus an offset within its returned batch
+until that batch is consumed. A native SCAN batch larger than COUNT or the
+remaining display budget therefore does not silently lose its remaining rows.
+This does not add snapshot or exactly-once guarantees to concurrent SCAN.
+
 The fixed Lua scripts compare type/original bytes in the same atomic operation
 and do not revive an expired key during editing. Creation and RENAMENX still
 refuse to overwrite; Cluster rename remains same-slot only. A Redis script does
@@ -305,7 +317,33 @@ string has been translated into every supported language.
   ClickHouse 25.8.33.6 CHECK/comment changes; and both focused staged-edit UI
   scenarios. These results validate the old head, not subsequent batches.
 
-### Current implementation and required acceptance
+### Accepted batches 1–8 baseline — 2026-12-01
+
+Exact commit [`74685da`](https://github.com/xzcode/db-ex/commit/74685daeb119e87a66ff9da0311bf232503e9a00)
+passed **47/47 PR acceptance jobs**. This is the implementation baseline for
+v1.2.2; its package version was still 1.2.1.
+
+| Check | Recorded result on the accepted baseline |
+| --- | --- |
+| Integrated tests | **259 passed**, zero failures; **1 existing Redis archive test skipped** because of its environment requirement. The skip is not a pass. |
+| Playwright UI | **97/97 passed** in a clean full run with no live source-edit interruption. |
+| Native object-design matrix | **7/7 passed**: MySQL 8.0 and 8.4, MariaDB 11.8, MongoDB 8.0, Redis 7.4, ClickHouse 25.8 and SQLite. Applicable advanced-field, program, schema and binary fixtures ran in this matrix. |
+| Wider acceptance | Required integrated/native packaging, compatibility/upgrade, administration, M12, M13 and macOS checks completed on this exact head. |
+
+Run evidence: [Verify DB EX](https://github.com/xzcode/db-ex/actions/runs/46595584763),
+[native object designers](https://github.com/xzcode/db-ex/actions/runs/46595584784),
+[M11 compatibility](https://github.com/xzcode/db-ex/actions/runs/46595584815),
+[M12 migration](https://github.com/xzcode/db-ex/actions/runs/46595584788),
+[M13 comparison](https://github.com/xzcode/db-ex/actions/runs/46595584860),
+[administration](https://github.com/xzcode/db-ex/actions/runs/46595584750), and
+[macOS](https://github.com/xzcode/db-ex/actions/runs/46595584785).
+
+One M13 job's [initial attempt](https://github.com/xzcode/db-ex/actions/runs/46595584860/job/142463747615)
+timed out at its cache step. [Attempt 2](https://github.com/xzcode/db-ex/actions/runs/46595584860/job/142473133418)
+passed on the same head; the 47/47 result includes that retry, not an
+uninterrupted first attempt of every job.
+
+### Development fixtures and earlier local evidence
 
 The current branch adds focused unit/UI coverage and disposable native fixtures:
 
@@ -318,18 +356,16 @@ The current branch adds focused unit/UI coverage and disposable native fixtures:
 | `scripts/test-object-design-mongo-schema.ts` | Visual schema rules applied through native MongoDB collection operations |
 | `scripts/test-redis-advanced.ts` | Six native binary types, range CAS/TTL, advanced members, stale snapshots and ACL failures |
 
-The 2026-12-01 local checkpoint recorded **238 unit passes**, zero failures and
+An earlier 2026-12-01 local checkpoint recorded **238 unit passes**, zero failures and
 11 environment-gated skips, plus successful application/fixture typechecks and
 the production build. Disposable SQLite, ClickHouse, MariaDB and MySQL advanced
 fixtures passed. Program fixtures passed on SQLite, MySQL 8.0.46, MariaDB 11.8.9
 and ClickHouse 25.8.33.6, including native routine-grant preservation and failed
-replacement recovery where applicable. All 97 UI scenarios have passing
-results: the full run passed 94, and the three interrupted by live source HMR
-passed when rerun after source edits stopped. The final production build and
-application/fixture typechecks passed. These are local development results,
-not final-commit remote acceptance. MongoDB's new native schema fixture and
-MySQL 8.4 require the isolated CI matrix; local MongoDB startup was blocked by
-the execution environment.
+replacement recovery where applicable. Local MongoDB startup was blocked by
+the execution environment, so no local native MongoDB result is claimed.
+MongoDB's schema fixture and MySQL 8.4 subsequently passed in the accepted
+remote matrix above. The clean 97-case UI run above supersedes the earlier
+development run that needed three reruns after live source HMR interruptions.
 
 On 2026-12-01, the Redis advanced fixture passed against a disposable loopback
 Redis 7.4.1 built from the official tag. It included denied LREM/HDEL checks that
@@ -341,11 +377,39 @@ fixture keys/accounts were used.
 The object-design workflow retains the MySQL 8.0/8.4, MariaDB, MongoDB, Redis and
 ClickHouse matrix plus SQLite, and dispatches the applicable advanced/program/
 schema/binary fixtures. Existing administration, M11, M12, M13 and packaged-app
-gates remain part of the wider acceptance process. Added fixtures or successful
-local checks are not a claim that new remote or packaged checks have completed.
-Before merge/release, verify typechecks, unit/UI/native fixtures and all required
-remote/package checks on the **final current commit**. Publication and installer
-verification remain separate release steps.
+gates remain part of the wider acceptance process.
+
+### v1.2.2 — fresh release acceptance required
+
+Review after `74685da` found that Redis members could be skipped when a page
+reached its byte budget or a native SCAN batch exceeded the remaining display
+budget. v1.2.2 corrects List/Stream continuation to advance only over delivered
+rows and retains a native cursor plus within-batch offset for Hash/Set/ZSet.
+
+The repair has **12 added omission regressions**, all failing against the
+original implementation and passing with the fix. The combined pagination,
+advanced and policy suite passed **21/21**, with no skips, and fixture typechecking
+passed. A disposable Redis 7.4.1 fixture verified text and binary traversal of
+130 large members for each of List, Stream, Hash, Set and ZSet (64 KiB members
+and an oversized final member), plus a 512-member compact Set, with no omissions
+or loops in these stable fixtures. Existing CAS/TTL/ACL cases passed. The
+**2 MiB/500-row display limits**, **8 MiB per-operation wire cap**, and truncated
+preview/edit protection remain unchanged. These focused repair results are
+separate from the accepted baseline and the required release-head gates below.
+
+The exact versioned release head must pass typechecks, the full unit/UI suite,
+all applicable native fixtures, integrated/native packaging, administration,
+M11, M12, M13 and macOS checks. In particular, native upgrade tests must start
+from the **actual public v1.2.1** and install **v1.2.2 on macOS ARM64, Windows x64
+and Linux x64**. The old head's checks and earlier upgrade baselines cannot
+satisfy that gate.
+
+The [v1.2.2 publisher](../.github/workflows/publish-v1.2.2.yml) additionally
+requires **47 successful jobs across seven workflows** on the exact master
+release commit and verification of five native installers plus three SHA-256
+manifests. The existing signing policy remains macOS ad-hoc without notarization
+and Windows without commercial code signing. Earlier baseline results cannot
+substitute for these release gates. See [release notes](RELEASE_v1.2.2.md).
 
 ## Implementation references
 

@@ -13,7 +13,7 @@ concurrency:
 jobs:
   server-create:
     if: >-
-      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.head_ref, 'feature/object-design') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.1')
+      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.head_ref, 'feature/object-design') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.1') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2')
     name: Database and object creation (${{ matrix.image }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -45,7 +45,7 @@ jobs:
 
   sqlite-create:
     if: >-
-      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.head_ref, 'feature/object-design') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.1')
+      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.head_ref, 'feature/object-design') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.1') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2')
     name: SQLite structured table creation
     runs-on: ubuntu-latest
     timeout-minutes: 12

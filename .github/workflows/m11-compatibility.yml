@@ -119,6 +119,7 @@ jobs:
             1.1.0) previous=1.0.0 ;;
             1.2.0) previous=1.1.0 ;;
             1.2.1) previous=1.2.0 ;;
+            1.2.2) previous=1.2.1 ;;
             *) echo "::error::No upgrade baseline configured for $version"; exit 1 ;;
           esac
           echo "DBEX_M11_PREVIOUS_VERSION=$previous" >> "$GITHUB_ENV"

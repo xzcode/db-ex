@@ -1,6 +1,6 @@
 # DB EX 路线图与交接
 
-本轮将 M2–M5 的核心代码并入现有开发分支。当前交付定位是 **功能预览版**：功能实现、自动化验证、签名发行和真实部署兼容性分别记录，不能以能构建代替全部验收。
+当前代码版本为 **1.2.2**，已发布版本及最新下载以 [Releases](https://github.com/xzcode/db-ex/releases) 为准。原生对象设计器第 1–8 批已在 `74685da` 完成实现验收；版本化发行提交须独立完成完整验证和三平台 v1.2.1 → v1.2.2 升级验收，M14 自动化独立推进。本文保留各阶段的开发与验收记录，最新范围见末尾的版本章节；功能实现、自动化验证、签名发行和真实部署兼容性分别记录。
 
 ## 里程碑
 
@@ -384,21 +384,24 @@ three checksum files were verified and published. See
 [release](https://github.com/xzcode/db-ex/releases/tag/v1.2.0). Master then
 adopted the pinned EX Brand V1.0 product artwork in 3ee26f6.
 
-### v1.2.1 administration UI patch candidate
+### v1.2.1 administration UI patch — published
 
 Direct connected-profile database actions, compact secondary color menu,
 live MySQL/MariaDB database encoding metadata, native structured table
-designer and accessible MongoDB collection creation. Local actual-engine
-and UI acceptance passed. See [scope and evidence](ADMIN_CREATE.md).
-Remote compatibility, specialized CI and immutable release remain gated.
-M14 automation is being developed independently and is not included.
+designer and accessible MongoDB collection creation. v1.2.1 was published
+on 2026-12-01 at 03:38 UTC from exact master commit `946bf9b`, with five native
+installers and three checksum files. Keep this release immutable. See
+[release](https://github.com/xzcode/db-ex/releases/tag/v1.2.1) and
+[scope and evidence](ADMIN_CREATE.md). M14 automation is being developed
+independently and is not included.
 
 ### Native object designer refinement (independent feature)
 
 Tab-based visual create/edit workflows cover all six supported database
 engines, retaining DB EX's native models, appearance and write confirmations.
-This independent branch retains package version 1.2.1; existing releases and
-M14 automation are separate. See [scope and acceptance](OBJECT_DESIGN.md).
+Batches 1–8 are accepted at `74685da` and form the v1.2.2 scope; fresh acceptance
+is required for each versioned release head. Existing releases and M14 automation
+are separate. See [scope and acceptance](OBJECT_DESIGN.md).
 The implementation does not claim full Navicat feature parity.
 
 #### Batches 1–2: accepted foundation
@@ -412,9 +415,10 @@ failed verification. Complex dependencies and unrepresentable tables remain
 protected rather than being rebuilt automatically.
 
 Historical candidate `c990ff1` and batch-2 head `2036ef8` each passed all 47 PR
-jobs. Those exact-commit results do not validate the later batches below.
+jobs. The combined batches were subsequently accepted at `74685da`, as recorded
+below; each set of results applies only to its exact commit.
 
-#### Batches 3–8: implementation in the current candidate
+#### Batches 3–8: accepted implementation baseline
 
 | Batch | Implemented scope | Retained boundary |
 | --- | --- | --- |
@@ -425,10 +429,35 @@ jobs. Those exact-commit results do not validate the later batches below.
 | 7 — ClickHouse engine/options | Six MergeTree-family creation engines, structured arguments, compound types, DEFAULT/MATERIALIZED/ALIAS/codecs, keys/TTL/selected settings, separate materialization and native mutation status | Server ALTER restrictions remain; no arbitrary external-engine designer or automatic existing engine/partition migration. |
 | 8 — common designer UI | Shared resizable/maximizable panels, theme/spacing, selectable data, keyboard focus/tab navigation, accessible labels and unsaved-draft guards | Existing per-engine write/refresh semantics remain; new messages have English/Chinese resources with ordinary fallback for other locales. |
 
-Focused unit/UI coverage and disposable native fixtures accompany these
-changes. Redis 7.4.1 advanced native acceptance and the combined 21-test Redis
-suite passed locally on 2026-12-01. The object-design matrix dispatches the new
-advanced/program/schema/binary fixtures. New remote, packaged-app and release
-results are **not yet recorded here**: all required checks must pass on the final
-current commit before merge/publication. See the detailed evidence and actual
-remaining boundaries in [OBJECT_DESIGN.md](OBJECT_DESIGN.md).
+Exact head [`74685da`](https://github.com/xzcode/db-ex/commit/74685daeb119e87a66ff9da0311bf232503e9a00)
+passed **47/47 PR jobs**, with **259 integrated tests passed**, one existing
+Redis archive test skipped for its environment requirement, **97/97 UI cases
+in a clean full run**, and **7/7 native object-design jobs**. One M13 job timed
+out at its cache step and passed on the same-head second attempt. This records
+the accepted implementation baseline, not acceptance of a later release head.
+The detailed runs, local evidence and boundaries are in
+[OBJECT_DESIGN.md](OBJECT_DESIGN.md#acceptance-and-evidence).
+
+### v1.2.2 — versioned release requirements
+
+- The release includes the native object-designer batches 1–8 and a subsequent
+  Redis pagination repair: List/Stream advance by delivered rows, while
+  Hash/Set/ZSet retain the native SCAN cursor and within-batch offset. The 12
+  added omission regressions failed before the fix and passed afterward; the
+  combined focused suite passed 21/21 with no skips, fixture typechecking
+  passed, and isolated Redis 7.4.1 verified text/binary large-member and compact
+  SCAN traversal plus existing CAS/TTL/ACL cases. Display/wire budgets and
+  incomplete-preview protection are unchanged. See the detailed
+  [repair evidence](OBJECT_DESIGN.md#acceptance-and-evidence).
+- Require fresh typechecks, complete unit/UI/native fixtures and every required
+  integrated/native, administration, M11, M12, M13 and macOS check on the new
+  candidate head. The accepted `74685da` results cannot be reused as evidence
+  for later changes.
+- Native upgrade acceptance must use the published **v1.2.1 → v1.2.2** path on
+  macOS ARM64, Windows x64 and Linux x64. Keep prior releases and assets intact.
+- Publication requires all 47 jobs across seven workflows on the exact master
+  release commit and verified five installers plus three SHA-256 manifests.
+  macOS remains ad-hoc signed,
+  not notarized; Windows remains without commercial code signing. Baseline
+  acceptance alone does not satisfy the new release gates.
+- M14 automation remains separate. See [v1.2.2 release notes](RELEASE_v1.2.2.md).

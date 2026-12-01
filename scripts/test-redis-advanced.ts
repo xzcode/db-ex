@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {randomBytes} from 'node:crypto'
 import {join} from 'node:path'
 import {newConnectionConfig} from '../src/shared/connection-form'
-import {createRedisClient} from '../src/main/connections/redis-client'
+import {createRedisClient,setRedisReadBudget} from '../src/main/connections/redis-client'
 import {createTransport} from '../src/main/connections/transport'
 import {loadConnectionTls} from '../src/main/connections/tls-material'
 import {RedisOperations} from '../src/main/operations/redis'
@@ -19,6 +19,32 @@ const exec=(op:RedisOperation)=>operations.execute(op,write)
 const edit=(input:RedisMemberEdit)=>exec({action:'redis.editMember',edit:input,confirmed:true})
 const row=(field='',value='',score='0')=>({field,value,score})
 const original=(key:string)=>exec({action:'redis.getBinary',key})
+async function verifyPagination(key:string,type:'list'|'stream'|'hash'|'set'|'zset',count:number,compact=false){
+ for(const binary of [false,true]){
+  const seen:number[]=[],positions=new Set<string>();let cursor:string|undefined,offset:number|undefined,pages=0
+  do{
+   const position=JSON.stringify([cursor,offset]);assert(!positions.has(position),'pagination must advance');positions.add(position)
+   // Match the production adapter: one unchanged 8 MiB wire budget per operation.
+   const budget=setRedisReadBudget(client,8*1024*1024)!
+   let page
+   try{page=await operations.execute({action:binary?'redis.getBinary':'redis.get',key,cursor,offset},read);assert(!budget.exceeded&&budget.receivedBytes<=budget.limitBytes)}finally{setRedisReadBudget(client,undefined)}
+   const rows=binary?page.redisBinary!.rows:page.rows
+   assert(rows.length<=500);assert(rows.reduce((n,r)=>n+Buffer.byteLength(JSON.stringify(r)),0)<=2*1024*1024)
+   if(binary){assert.equal(rows.length,page.rows.length);assert(page.redisBinary!.rowTruncated.every(i=>i>=0&&i<rows.length))}
+   for(const [index,item] of rows.entries()){
+    let id:number
+    if(type==='list')id=Number(item.index)
+    else if(type==='stream')id=Number(item.id.split('-')[0])-1
+    else{const raw=type==='hash'?item.field:item.member,value=binary?Buffer.from(raw,'base64').toString():raw;id=Number(type==='hash'||compact?value:value.slice(0,4))}
+    seen.push(id)
+    if(binary&&!compact&&(type==='stream'||id===count-1))assert(page.redisBinary!.rowTruncated.includes(index),'incomplete members stay protected after pagination')
+   }
+   cursor=page.nextCursor;offset=page.nextOffset;pages++;assert(pages<100,'pagination must terminate')
+  }while(cursor!==undefined||offset!==undefined)
+  assert.deepEqual(seen.sort((a,b)=>a-b),Array.from({length:count},(_,i)=>i),type+' '+(binary?'binary':'text')+' must return every member exactly once')
+  assert(pages>1,'fixture must exercise bounded continuation')
+ }
+}
 try{
  const string=named('string')
  await assert.rejects(operations.execute({action:'redis.createKey',definition:{key:string,type:'string',value:'00ff8000',rows:[],encoding:'hex',ttl:120},confirmed:true},read),/WRITE_CONFIRMATION/)
@@ -105,6 +131,23 @@ try{
   await assert.rejects(limited.execute({action:'redis.editMember',edit:{key:hash,type:'hash',mode:'update',encoding:'hex',originalEncoding:'base64',rename:true,row:row('ab','cd'),original:{field:'/wA=',value:'AAE='}},confirmed:true},write),/NOPERM/)
   assert.equal(await client.hexists(hash,Buffer.from([171])),0);assert.deepEqual(await client.hgetBuffer(hash,Buffer.from([255,0])),Buffer.from([0,1]))
  }finally{restricted?.disconnect();await client.call('ACL','DELUSER',user)}
+ // Cross both native batches and the byte cap in every affected collection type.
+ const count=130,payloads=Array.from({length:count},(_,i)=>Buffer.from(String(i).padStart(4,'0')+':'+ 'a'.repeat(65536-5+(i===count-1?1:0))))
+ for(const type of ['list','stream','hash','set','zset'] as const){
+  const key=named('pagination-'+type)
+  if(type==='list')await client.rpush(key,...payloads)
+  else if(type==='hash')await client.hset(key,...payloads.flatMap((value,i)=>[String(i),value]))
+  else if(type==='set')await client.sadd(key,...payloads)
+  else if(type==='zset')await client.zadd(key,...payloads.flatMap((value,i)=>[String(i),value]))
+  else for(const [i,value]of payloads.entries())await client.xadd(key,`${i+1}-0`,'value',value)
+  await verifyPagination(key,type,count)
+  assert.equal(type==='list'?await client.llen(key):type==='stream'?await client.xlen(key):type==='hash'?await client.hlen(key):type==='set'?await client.scard(key):await client.zcard(key),count)
+  await client.unlink(key)
+ }
+ // Redis compact encodings can return more than COUNT, including >500 rows.
+ const compact=named('pagination-compact');await client.sadd(compact,...Array.from({length:512},(_,i)=>String(i)))
+ await verifyPagination(compact,'set',512,true)
+ console.log('Redis pagination: text/binary List, Stream, Hash, Set and ZSet traverse all large members; compact SCAN resumes after 500 rows; 2 MiB pages, 8 MiB wire budgets and incomplete-member protection retained')
  console.log('Redis advanced: exact binary create/read/write for six types; byte-range CAS/TTL; duplicate-safe indexed list edits; hash/set/zset rename no-clobber; multi-field streams and stale entry protection; ACL denial without partial member changes passed')
 }finally{
  try{if(client.status==='ready')for(const key of keys)await client.unlink(key)}finally{client.disconnect();await transport.close()}

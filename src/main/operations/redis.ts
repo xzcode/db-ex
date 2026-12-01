@@ -49,6 +49,18 @@ function result(rows: Record<string, string>[] = [], extra: Partial<OperationRes
   }
   return { columns: [...new Set(limited.flatMap(r => Object.keys(r)))], rows: limited, ...extra, redisRowTypes: extra.redisRowTypes?.slice(0, limited.length), truncated }
 }
+/** COUNT is a hint and a native SCAN batch can exceed either response limit.
+ * Replay its cursor with an in-batch offset until every returned row is shown;
+ * no unbounded overflow buffer is retained. Like SCAN, this is not a snapshot
+ * when the collection changes between requests. */
+function scanContinuation(visible:OperationResult,current:string,next:string,start:number,total:number):OperationResult{
+  const consumed=start+visible.rows.length
+  if(consumed<total){
+    if(!visible.rows.length)throw Error('REDIS_RESULT_LIMIT: 单个成员超过响应大小上限')
+    return {...visible,nextCursor:current,nextOffset:consumed}
+  }
+  return {...visible,nextCursor:next==='0'?undefined:next,nextOffset:undefined}
+}
 function display(value: unknown): string {
   const s = typeof value === 'string' ? value : JSON.stringify(value)
   return (s || 'null').slice(0, MAX_STRING)
@@ -381,19 +393,21 @@ return 0`
     if(['hash','set','zset'].includes(type)){
       const match=pattern===undefined||pattern===''?'*':string(pattern,'MATCH',1024)
       const command=type==='hash'?'HSCAN':type==='set'?'SSCAN':'ZSCAN'
-      const [next,values]=await this.client.callBuffer(command,name,cursor(scanCursor),'MATCH',match,'COUNT',PAGE) as [Buffer,Buffer[]]
-      for(let i=0;i<values.length;i+=type==='set'?1:2){
+      const current=cursor(scanCursor),start=number(offset,'偏移',0,Number.MAX_SAFE_INTEGER),stride=type==='set'?1:2
+      const [next,values]=await this.client.callBuffer(command,name,current,'MATCH',match,'COUNT',PAGE) as [Buffer,Buffer[]]
+      for(let i=start*stride;i<Math.min(values.length,(start+500)*stride);i+=stride){
         const row=page.rows.length
         page.rows.push(type==='hash'?{field:byte(values[i],row),value:byte(values[i+1],row)}:type==='set'?{member:byte(values[i],row)}:{member:byte(values[i],row),score:values[i+1].toString('ascii')})
       }
       const length=type==='hash'?await this.client.hlen(name):type==='set'?await this.client.scard(name):await this.client.zcard(name)
-      return finish({length,nextCursor:next.toString('ascii')==='0'?undefined:next.toString('ascii')})
+      return scanContinuation(finish({length,truncated:values.length/stride-start>500}),current,next.toString('ascii'),start,values.length/stride)
     }
     if(type==='list'){
       const start=number(offset,'偏移',0,Number.MAX_SAFE_INTEGER)
       const values=await this.client.lrangeBuffer(name,start,start+PAGE-1),length=await this.client.llen(name)
       page.rows=values.map((value,i)=>({index:String(start+i),value:byte(value,i)}))
-      return finish({length,nextOffset:start+values.length<length?start+values.length:undefined})
+      const visible=finish({length}),delivered=visible.rows.length
+      return {...visible,nextOffset:delivered&&start+delivered<length?start+delivered:undefined}
     }
     if(type==='stream'){
       const start=scanCursor?string(scanCursor,'Stream ID',64):'-'
@@ -406,7 +420,8 @@ return 0`
         if(Buffer.byteLength(JSON.stringify(encoded))>MAX_STRING&&!page.rowTruncated.includes(index))page.rowTruncated.push(index)
         return {id:id.toString('ascii'),fields:JSON.stringify(encoded).slice(0,MAX_STRING)}
       })
-      return finish({length:await this.client.xlen(name),nextCursor:entries.length>PAGE?`(${entries[PAGE-1][0].toString('ascii')}`:undefined})
+      const visible=finish({length:await this.client.xlen(name)}),delivered=visible.rows.length
+      return {...visible,nextCursor:delivered&&entries.length>delivered?`(${visible.rows[delivered-1].id}`:undefined}
     }
     return finish({message:'此Redis模块数据类型暂不支持编辑'})
   }
@@ -421,22 +436,24 @@ return 0`
       try { value = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buffer) } catch { value = buffer.toString('base64'); binary = true }
       return result([{ key: name, type, ttl: String(ttl), bytes: String(length) }], { ...meta, length, value, truncated: length > MAX_STRING || binary, message: binary ? '二进制内容以Base64预览，文本编辑已禁用' : length > MAX_STRING ? '仅预览前64 KiB；禁止用截断值覆盖原值' : undefined })
     }
-    let rows: Record<string, string>[] = []; let nextCursor: string | undefined; let nextOffset: number | undefined; let length: number | undefined
+    let rows: Record<string, string>[] = []; let length: number | undefined
     if (['hash', 'set', 'zset'].includes(type)) {
-      const [next, values] = await this.client.call(`${type === 'hash' ? 'H' : type === 'set' ? 'S' : 'Z'}SCAN`, name, cursor(scanCursor), 'COUNT', PAGE) as [string, string[]]
-      nextCursor = next === '0' ? undefined : next
-      if (type === 'set') rows = values.map(value => ({ member: display(value) }))
-      else for (let i = 0; i < values.length; i += 2) rows.push(type === 'hash' ? { field: display(values[i]), value: display(values[i + 1]) } : { member: display(values[i]), score: values[i + 1] })
+      const current=cursor(scanCursor),start=number(offset,'偏移',0,Number.MAX_SAFE_INTEGER),stride=type==='set'?1:2
+      const [next, values] = await this.client.call(`${type === 'hash' ? 'H' : type === 'set' ? 'S' : 'Z'}SCAN`, name, current, 'COUNT', PAGE) as [string, string[]]
+      const valuesPage=values.slice(start*stride,(start+500)*stride)
+      if (type === 'set') rows = valuesPage.map(value => ({ member: display(value) }))
+      else for (let i = 0; i < valuesPage.length; i += 2) rows.push(type === 'hash' ? { field: display(valuesPage[i]), value: display(valuesPage[i + 1]) } : { member: display(valuesPage[i]), score: valuesPage[i + 1] })
       length = type === 'hash' ? await this.client.hlen(name) : type === 'set' ? await this.client.scard(name) : await this.client.zcard(name)
-      return result(rows, { ...meta, nextCursor, length, truncated: values.some(v => Buffer.byteLength(v) > MAX_STRING) || rows.length > 500, message: rows.length > 500 ? '紧凑编码本次返回超限，已截断；请使用命令台 MATCH 缩小范围' : undefined })
+      const visible=result(rows,{...meta,length,truncated:valuesPage.some(v=>Buffer.byteLength(v)>MAX_STRING)||values.length/stride-start>500})
+      return scanContinuation(visible,current,next,start,values.length/stride)
     }
     if (type === 'list') {
       const start = number(offset, '偏移', 0, 1000000000)
       const values = await this.client.lrange(name, start, start + PAGE - 1)
       length = await this.client.llen(name)
       rows = values.map((value, i) => ({ index: String(start + i), value: display(value) }))
-      nextOffset = start + values.length < length ? start + values.length : undefined
-      return result(rows, { ...meta, length, nextOffset, truncated: values.some(v => Buffer.byteLength(v) > MAX_STRING) })
+      const visible=result(rows,{...meta,length,truncated:values.some(v=>Buffer.byteLength(v)>MAX_STRING)}),delivered=visible.rows.length
+      return {...visible,nextOffset:delivered&&start+delivered<length?start+delivered:undefined}
     }
     if (type === 'stream') {
       const start = scanCursor ? string(scanCursor, 'Stream ID', 64) : '-'
@@ -445,8 +462,8 @@ return 0`
       const page = entries.slice(0, PAGE)
       rows = page.map(([id, values]) => ({ id, fields: display(values) }))
       length = await this.client.xlen(name)
-      nextCursor = entries.length > PAGE ? `(${page[page.length - 1][0]}` : undefined
-      return result(rows, { ...meta, length, nextCursor, truncated: page.some(([, value]) => Buffer.byteLength(JSON.stringify(value)) > MAX_STRING) })
+      const visible=result(rows,{...meta,length,truncated:page.some(([, value])=>Buffer.byteLength(JSON.stringify(value))>MAX_STRING)}),delivered=visible.rows.length
+      return {...visible,nextCursor:delivered&&entries.length>delivered?`(${visible.rows[delivered-1].id}`:undefined}
     }
     return result([], { ...meta, message: '此Redis模块数据类型暂不支持编辑' })
   }
