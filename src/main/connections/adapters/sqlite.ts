@@ -8,9 +8,9 @@ export const sqliteAdapter:DatabaseAdapter={
   kind:'sqlite',
   // Compatibility: the existing relational IPC uses mysql.* action names,
   // but local files cannot create or drop server-level databases.
-  actions:mysqlActions.filter(action=>action!=='mysql.createDatabase'&&action!=='mysql.dropDatabase'),
+  actions:mysqlActions.filter(action=>action!=='mysql.databaseOptions'&&action!=='mysql.createDatabase'&&action!=='mysql.dropDatabase'),
   rollback:{action:'mysql.rollback'},
-  writes(input){return input.action==='mysql.query'?inspectSqliteSql(input.sql).mode==='write':['mysql.insert','mysql.update','mysql.updateBatch','mysql.delete','mysql.import','mysql.begin','mysql.commit'].includes(input.action)},
+  writes(input){return input.action==='mysql.query'?inspectSqliteSql(input.sql).mode==='write':['mysql.createTable','mysql.insert','mysql.update','mysql.updateBatch','mysql.delete','mysql.import','mysql.begin','mysql.commit'].includes(input.action)},
   async connect({config,sqliteProcessFactory,sqliteModulePath}){
     const operations=new SqliteClient(config.filePath!,sqliteProcessFactory,sqliteModulePath)
     try{await operations.connect()}catch(error){await operations.close().catch(()=>{});throw error}

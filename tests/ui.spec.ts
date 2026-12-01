@@ -11,6 +11,7 @@ async function installBridge(page: Page) {
     const sessions: Record<string, any> = {}
     const savedObjects: any[] = []
     const additionalDbs: Record<string,string[]> = {}
+    const createdObjects: Record<string,string[]> = {}
     const rows = [{ id: '1', name: 'Ada', email: 'ada@example.test' }]
     const document = '{"_id":{"$oid":"64b000000000000000000001"},"name":"Ada","createdAt":{"$date":{"$numberLong":"1700000000000"}},"score":{"$numberInt":"7"},"nullable":null,"nested":{"values":[{"$numberLong":"99"},"99"]}}'
     const secondDocument = '{"_id":{"$oid":"64b000000000000000000002"},"name":"Grace","score":"7","nullable":"NULL"}'
@@ -128,11 +129,13 @@ async function installBridge(page: Page) {
       async disconnect(id: string) { calls.push({ action: 'disconnect', id }) },
       async roots(id: string) { return [{ id: id + '-db', label: id === 'redis' ? 'DB 0' : id === 'sql2' ? 'other' : 'app', kind: id === 'redis' ? 'keyspace' : 'database', database: id === 'redis' ? '0' : id === 'sql2' ? 'other' : 'app' },...(additionalDbs[id]||[]).map(database=>({id:id+'-'+database,label:database,kind:'database',database}))] },
       async children(id: string, database: string, category?: string) {
+        const additions=(createdObjects[id+':'+database]||[]).map(name=>({id:database+'-'+name,label:name,database,entity:name,kind:id==='mongo'?'collection':'table'}))
+
         if(id==='ch')return [{id:database+'-events',label:'events',database,entity:'events',kind:'table',metrics:[{label:'存储引擎',value:'MergeTree'},{label:'记录数（估算）',value:'10'}]}]
         if(id==='maria')return [{id:database+'-seq',label:'seq',database,entity:'seq',kind:'table',objectType:'sequence',readOnly:true},{id:database+'-history',label:'history',database,entity:'history',kind:'table',objectType:'system-versioned',readOnly:true}]
-        if(id!=='mongo')return [{ id: database + '-users', label: 'users', database, entity: 'users', kind: 'table' }]
+        if(id!=='mongo')return [{ id: database + '-users', label: 'users', database, entity: 'users', kind: 'table' },...additions]
         if(!category)return [['collections','集合'],['views','视图'],['functions','函数'],['indexes','索引'],['pipelines','聚合管道'],['gridfs','GridFS 存储桶'],['queries','查询']].map(([key,label])=>({id:database+'-'+key,label,database,kind:'mongo-category',category:key}))
-        if(category==='collections')return [{id:database+'-users',label:'users',database,entity:'users',kind:'collection',metrics:[{label:'文档数',value:'10'},{label:'数据大小',value:'2048',format:'bytes'}]},...((window as any).__dbexCatalogFixture?[{id:database+'-audit',label:'audit',database,entity:'audit',kind:'collection',metrics:[{label:'文档数',value:'2'},{label:'数据大小',value:'100',format:'bytes'}]}]:[])]
+        if(category==='collections')return [...additions,{id:database+'-users',label:'users',database,entity:'users',kind:'collection',metrics:[{label:'文档数',value:'10'},{label:'数据大小',value:'2048',format:'bytes'}]},...((window as any).__dbexCatalogFixture?[{id:database+'-audit',label:'audit',database,entity:'audit',kind:'collection',metrics:[{label:'文档数',value:'2'},{label:'数据大小',value:'100',format:'bytes'}]}]:[])]
         if(category==='views')return [{id:database+'-users-view',label:'users_view',database,entity:'users_view',kind:'view',readOnly:true}]
         if(category==='indexes')return [{id:database+'-users-indexes',label:'users',database,entity:'users',kind:'mongo-indexes'}]
         if(category==='gridfs')return [{id:database+'-fs',label:'fs',database,entity:'fs.files',kind:'gridfs-bucket',readOnly:true}]
@@ -141,6 +144,12 @@ async function installBridge(page: Page) {
       },
       async execute(id: string, op: any) {
         calls.push({ sessionId: id, ...op })
+        if(op.action==='mysql.databaseOptions')return {columns:[],rows:[],databaseOptions:{defaultCharset:'utf8mb4',defaultCollation:'utf8mb4_general_ci',charsets:[{name:'utf8mb4',defaultCollation:'utf8mb4_general_ci'},{name:'latin1',defaultCollation:'latin1_swedish_ci'}],collations:[{name:'utf8mb4_general_ci',charset:'utf8mb4'},{name:'utf8mb4_bin',charset:'utf8mb4'},{name:'latin1_swedish_ci',charset:'latin1'}],engines:['InnoDB','MyISAM']}}
+        if(op.action==='mysql.createTable'||op.action==='clickhouse.createTable'||op.action==='mongo.createCollection'){
+         const key=id+':'+op.database,name=op.definition?.name||op.entity
+         createdObjects[key]=[...(createdObjects[key]||[]),name];return {columns:[],rows:[],message:'操作已完成'}
+        }
+
         if(op.action==='clickhouse.browse'||op.action==='clickhouse.query')return {...grid([{id:'18446744073709551615',amount:'12345678901234567890.12345678'}]),columnTypes:['UInt64','Decimal(38,8)'],rawRows:[{id:'18446744073709551615',amount:'12345678901234567890.12345678'}],queryId:'fixture-id'}
         if(op.action==='clickhouse.structure')return grid([{name:'id',type:'UInt64',is_in_primary_key:'1',is_in_sorting_key:'1',is_in_partition_key:'1',is_in_sampling_key:'0',default_kind:''},{name:'note',type:'String',is_in_primary_key:'0',is_in_sorting_key:'0',is_in_partition_key:'0',is_in_sampling_key:'0',default_kind:''}])
         if(op.action==='clickhouse.inspect')return {columns:[],rows:[],inspection:{kind:'table',metrics:[{label:'存储引擎',value:'MergeTree'}],definition:'CREATE TABLE events (id UInt64) ENGINE=MergeTree ORDER BY id'}}
@@ -561,13 +570,16 @@ test('Arabic direction and all 14 language options are available', async ({ page
 test('connection context colors, custom colors, grouping and live tab highlighting', async ({ page }) => {
   const row = () => page.locator('.connection-item').filter({ hasText: 'MySQL Local' })
   await row().click({ button: 'right' })
-  await page.locator('.connection-context-menu').getByRole('button', { name: '红色', exact: true }).click()
+  await expect(page.locator('.connection-main-menu .color-swatch')).toHaveCount(0)
+  await page.locator('.context-color-trigger').click()
+  await page.locator('.connection-color-submenu').getByRole('button', { name: '红色', exact: true }).click()
   await expect(row()).toHaveAttribute('data-color', '#e05252')
   await connect(page, 'MySQL Local')
   await expect(page.locator('.session-tab').filter({ hasText: 'MySQL Local' })).toHaveAttribute('data-color', '#e05252')
   await row().getByTitle('连接菜单').click()
-  await page.locator('.connection-context-menu').getByLabel('自定义颜色').fill('#123abc')
-  await page.locator('.connection-context-menu').getByRole('button', { name: '应用', exact: true }).click()
+  await page.locator('.context-color-trigger').click()
+  await page.locator('.connection-color-submenu').getByLabel('自定义颜色').fill('#123abc')
+  await page.locator('.connection-color-submenu').getByRole('button', { name: '应用', exact: true }).click()
   await expect(row()).toHaveAttribute('data-color', '#123abc')
   await expect(page.locator('.session-tab').filter({ hasText: 'MySQL Local' })).toHaveAttribute('data-color', '#123abc')
   await row().click({ button: 'right' })
@@ -581,7 +593,8 @@ test('connection context colors, custom colors, grouping and live tab highlighti
   await page.locator('.connection-group[data-group="Project Alpha"] button').click()
   await expect(row()).toBeVisible()
   await row().click({ button: 'right' })
-  await page.locator('.connection-context-menu').getByRole('button', { name: '无颜色', exact: true }).click()
+  await page.locator('.context-color-trigger').click()
+  await page.locator('.connection-color-submenu').getByRole('button', { name: '无颜色', exact: true }).click()
   await expect(row()).toHaveAttribute('data-color', '')
   await expect(page.locator('.session-tab').filter({ hasText: 'MySQL Local' })).toHaveAttribute('data-color', '')
   await row().click({ button: 'right' })
@@ -902,6 +915,69 @@ test('MongoDB classified explorer and saved query library',async({page})=>{
   await expect(page.locator('[data-object-category="pipelines"]')).toBeVisible()
 })
 
+test('admin: connected context menu directly creates databases with live encoding choices',async({page})=>{
+ const row=page.locator('.connection-item[data-connection-id="sql"]')
+ await connect(page,'MySQL Local')
+ await expect(row.locator('.row-connect')).toHaveCount(0)
+ await row.click({button:'right'})
+ const menu=page.locator('.connection-main-menu')
+ await expect(menu.getByRole('button',{name:'连接',exact:true})).toHaveCount(0)
+ await expect(menu.getByRole('button',{name:'数据库菜单',exact:true})).toHaveCount(0)
+ await expect(menu.getByRole('button',{name:'刷新数据库',exact:true})).toBeVisible()
+ await expect(menu.locator('.color-swatch')).toHaveCount(0)
+ await menu.getByRole('button',{name:'新建数据库…',exact:true}).click()
+ const dialog=page.getByRole('dialog',{name:'新建数据库',exact:true})
+ await dialog.getByLabel('数据库名称',{exact:true}).fill('encoded_db')
+ await dialog.getByLabel('字符集',{exact:true}).selectOption('latin1')
+ await expect(dialog.getByLabel('排序规则',{exact:true}).locator('option')).toHaveCount(2)
+ await dialog.getByLabel('排序规则',{exact:true}).selectOption('latin1_swedish_ci')
+ await dialog.getByLabel('字符集',{exact:true}).selectOption('utf8mb4')
+ await expect(dialog.getByLabel('排序规则',{exact:true})).toHaveValue('')
+ await dialog.getByLabel('排序规则',{exact:true}).selectOption('utf8mb4_bin')
+ await expect(dialog.locator('.ddl-preview')).toContainText('DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin')
+ await dialog.getByRole('button',{name:'解锁此会话',exact:true}).click()
+ await dialog.getByRole('button',{name:'新建',exact:true}).click()
+ await expect(page.locator('.resource-node[data-object-kind="database"]').filter({hasText:'encoded_db'})).toBeVisible()
+ await expect.poll(()=>page.evaluate(()=>((window as any).__dbexCalls as any[]).find(c=>c.action==='mysql.createDatabase'))).toMatchObject({database:'encoded_db',encoding:{charset:'utf8mb4',collation:'utf8mb4_bin'},confirmed:true})
+})
+test('admin: create table from database context and empty catalog toolbar',async({page})=>{
+ await connect(page,'MySQL Local')
+ const root=page.locator('.resource-node[data-object-kind="database"]').first()
+ await root.click({button:'right'})
+ await page.locator('.database-context-menu').getByRole('button',{name:'新建表',exact:true}).click()
+ const dialog=page.getByRole('dialog',{name:'新建表',exact:true})
+ await dialog.getByLabel('表名称',{exact:true}).fill('new_records')
+ await dialog.getByLabel('存储引擎',{exact:true}).selectOption('InnoDB')
+ await dialog.getByLabel('字符集',{exact:true}).selectOption('utf8mb4')
+ await dialog.getByLabel('排序规则',{exact:true}).selectOption('utf8mb4_bin')
+ await dialog.getByRole('button',{name:/添加字段/}).click()
+ await dialog.getByLabel('字段名称 2',{exact:true}).fill('note')
+ await dialog.getByLabel('长度 / 精度 2',{exact:true}).fill('128')
+ await dialog.getByLabel('默认值类型 2',{exact:true}).selectOption('literal')
+ await dialog.getByLabel('默认值 2',{exact:true}).fill("O'Reilly")
+ await expect(dialog.locator('.table-create-preview')).toContainText("VARCHAR(128) NULL DEFAULT 'O''Reilly'")
+ await expect(dialog.locator('.table-create-preview')).toContainText('PRIMARY KEY')
+ await expect(dialog.getByRole('button',{name:'创建表',exact:true})).toBeDisabled()
+ await dialog.getByRole('button',{name:'解锁此会话',exact:true}).click()
+ await dialog.getByRole('button',{name:'创建表',exact:true}).click()
+ await expect(page.locator('.resource-node[data-object-kind="table"]').filter({hasText:'new_records'})).toBeVisible()
+ await expect.poll(()=>page.evaluate(()=>((window as any).__dbexCalls as any[]).find(c=>c.action==='mysql.createTable'))).toMatchObject({database:'app',confirmed:true,definition:{name:'new_records',engine:'InnoDB',encoding:{charset:'utf8mb4',collation:'utf8mb4_bin'}}})
+ await expect(page.locator('.object-list-panel:visible').getByRole('button',{name:/新建表/})).toBeVisible()
+ await page.locator('.object-list-panel:visible').getByRole('button',{name:/新建表/}).click()
+ await expect(dialog).toBeVisible()
+})
+test('admin: new MongoDB collection directly from database root, without opening an existing collection',async({page})=>{
+ await connect(page,'Mongo Local')
+ await page.locator('.resource-node[data-object-kind="database"]').first().click({button:'right'})
+ await page.locator('.database-context-menu').getByRole('button',{name:'新建集合',exact:true}).click()
+ const dialog=page.getByRole('dialog',{name:'新建集合',exact:true})
+ await dialog.getByLabel('名称',{exact:true}).fill('new_collection')
+ await dialog.getByRole('button',{name:'启用写入',exact:true}).click()
+ await dialog.getByRole('button',{name:'确认执行',exact:true}).click()
+ await expect(page.locator('.resource-node[data-object-kind="collection"]').filter({hasText:'new_collection'})).toBeVisible()
+ await expect(page.locator('.object-list-panel:visible').getByRole('button',{name:/新建集合/})).toBeVisible()
+ await expect.poll(()=>page.evaluate(()=>((window as any).__dbexCalls as any[]).find(c=>c.action==='mongo.createCollection'))).toMatchObject({database:'app',entity:'new_collection',confirmed:true})
+})
 test('database menu creates and drops a named MongoDB database, with typed confirmation',async({page})=>{
   await connect(page,'Mongo Local')
   const menu=page.locator('.database-context-menu')

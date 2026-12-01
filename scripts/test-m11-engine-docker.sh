@@ -116,6 +116,11 @@ exec docker run --rm -i --network host -e MYSQL_TEST_LOGIN_FILE --mount "type=bi
 WRAPPER
  chmod 700 "$fixture/bin/$tool"
 done
+if [[ "${DBEX_ADMIN_CREATE:-0}" == 1 ]]; then
+  TMPDIR="$fixture" DBEX_M11_ENGINE="$kind" DBEX_M11_PORT="$actual" DBEX_M11_PASSWORD="$password" DBEX_M11_TLS_DIR="$fixture/tls" node --import tsx scripts/test-admin-create.ts
+  exit 0
+fi
+
 if [[ "${DBEX_M13_COMPARE:-0}" == 1 ]]; then
   TMPDIR="$fixture" DBEX_M11_ENGINE="$kind" DBEX_M11_PORT="$actual" DBEX_M11_PASSWORD="$password" DBEX_M11_TLS_DIR="$fixture/tls" node --import tsx scripts/test-m13-server-compare.ts
   exit 0

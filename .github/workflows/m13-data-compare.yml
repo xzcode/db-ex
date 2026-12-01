@@ -13,7 +13,7 @@ concurrency:
 jobs:
   server-compare:
     if: >-
-      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.0')
+      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.0') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.1')
     name: Comparison and guarded synchronization (${{ matrix.image }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -46,7 +46,7 @@ jobs:
 
   sqlite-compare:
     if: >-
-      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.0')
+      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.0') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.1')
     name: SQLite exact large-table comparison
     runs-on: ubuntu-latest
     timeout-minutes: 12

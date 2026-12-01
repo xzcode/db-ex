@@ -696,3 +696,13 @@ html[dir=rtl] .tree-chevron:not(.expanded) { transform: rotate(180deg); }
 .sql-browse-filter-fields label{display:flex;flex-direction:column;gap:5px;color:var(--muted);font-size:12px}
 .sql-browse-filter textarea{min-width:0;resize:vertical;font:12px ui-monospace,monospace}
 .sql-browse-filter-actions{display:flex;align-items:center;gap:8px}.sql-browse-filter-actions .muted-text{flex:1}
+
+/* A compact connection menu: the full palette is a viewport-clamped sibling. */
+.context-color-trigger{display:flex;align-items:center;gap:8px}
+.context-color-trigger>span:first-child{flex:1}
+.context-current-color{display:inline-flex;width:20px;height:20px;align-items:center;justify-content:center;border:1px solid var(--border);border-radius:3px;font-size:18px;color:var(--muted)}
+.context-color-trigger[aria-expanded='true']{background:var(--selected)}
+.connection-color-submenu{width:270px;padding:10px;z-index:31}
+.connection-color-submenu .context-heading{padding:0 0 8px}
+
+.database-action-body .ddl-preview{border:1px solid var(--border);padding:8px;background:var(--input);min-width:0}.database-action-body .ddl-preview pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px ui-monospace,monospace;margin:5px 0 0}
