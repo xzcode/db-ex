@@ -1,3 +1,4 @@
+import {creationEnglish} from './catalog-create-objects'
 import {compareEnglish} from './catalog-data-compare'
 import {qFollowupEnglish} from './catalog-q-refinement'
 import {queryRefinementCatalogs} from './catalog-query-refinement'
@@ -1128,4 +1129,5 @@ export const en: Readonly<Record<string, string>> = {
   ...queryRefinementCatalogs.en,
   ...qFollowupEnglish,
   ...compareEnglish,
+  ...creationEnglish,
 }

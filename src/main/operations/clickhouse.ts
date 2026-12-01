@@ -1,3 +1,4 @@
+import {createTableSql} from '../../shared/table-designer'
 import type { ClickHouseClient } from '@clickhouse/client'
 import type { ClickHouseSettings } from '@clickhouse/client'
 import {randomUUID} from 'node:crypto'
@@ -122,6 +123,13 @@ export class ClickHouseOperations{
   finally{await client.close().catch(()=>{})}
  }
  async execute(op:ClickHouseOperation,context:OperationContext):Promise<OperationResult>{
+  if(op.action==='clickhouse.createTable'){
+   requireWrite(context)
+   const db=resourceName(op.database,'数据库');userDatabase(db)
+   const sql=createTableSql('clickhouse',db,op.definition),client=this.clientForDatabase(db)
+   try{const id=randomUUID();await client.command({query:sql,query_id:id,abort_signal:context.signal,clickhouse_settings:WRITE_SETTINGS});return {columns:[],rows:[],queryId:id,message:'表已创建'}}
+   finally{await client.close().catch(()=>{})}
+  }
   if(op.action==='clickhouse.query'){
    const query=inspectClickHouseSql(op.sql),params=clickHouseParameters(op.parameters)
    const db=op.database?resourceName(op.database,'数据库'):undefined

@@ -2,7 +2,8 @@
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { t, localize } from '../i18n'
 import type { DatabaseOperation, ExplorerNode, OperationResult, SessionInfo, SqlRow } from '../../shared/types'
-import { validateDatabaseName, validateInitialCollection } from '../../shared/database-admin'
+import DatabaseEncodingFields from './DatabaseEncodingFields.vue'
+import { validateDatabaseName, validateInitialCollection, databaseEncodingClause, type DatabaseCreationOptions } from '../../shared/database-admin'
 import { newBrowseFilter } from '../../shared/browse-filter'
 import DataFileWizard from './DataFileWizard.vue'
 import {fileTransferSupported} from '../../shared/file-transfer'
@@ -12,6 +13,22 @@ const props=defineProps<{session:SessionInfo;database:string;mode:DatabaseAction
 const emit=defineEmits<{close:[];changed:[database:string];select:[node:ExplorerNode];session:[session:SessionInfo]}>()
 const mongo=computed(()=>props.session.kind==='mongodb')
 const name=ref(''), initial=ref(''), confirmation=ref('')
+const encodingOptions=ref<DatabaseCreationOptions>(),charset=ref(''),collation=ref(''),encodingLoading=ref(false)
+async function loadEncoding(){
+ encodingLoading.value=true
+ await action(async()=>{
+  const result=await window.dbex.execute(props.session.id,{action:'mysql.databaseOptions'})
+  if(!result.databaseOptions)throw Error('INVALID_DATABASE: 无法完整读取服务器创建选项')
+  if(!disposed)encodingOptions.value=result.databaseOptions
+ })
+ encodingLoading.value=false
+}
+const databaseDDL=computed(()=>{
+ if(mongo.value||!name.value.trim())return ''
+ try{const n=validateDatabaseName(props.session.kind==='mariadb'?'mariadb':'mysql',name.value)
+  return 'CREATE DATABASE '+String.fromCharCode(96)+n+String.fromCharCode(96)+databaseEncodingClause(charset.value?{charset:charset.value,...(collation.value?{collation:collation.value}:{})}:{},encodingOptions.value)+';'
+ }catch{return ''}
+})
 const objects=ref<ExplorerNode[]>([]), search=ref(''), entity=ref('')
 const busy=ref(false), error=ref(''), notice=ref('')
 const writable=ref(props.session.writable)
@@ -26,7 +43,7 @@ const visibleObjects=computed(()=>objects.value.filter(item=>item.label.toLowerC
 const target=computed(()=>objects.value.find(item=>item.id===entity.value))
 const importCount=computed(()=>mongo.value?importDocuments.value.length:importRows.value.length)
 const canSubmit=computed(()=>!busy.value&&(!needsWrite.value||writable.value)&&(
- props.mode==='create'?!!name.value.trim()&&(!mongo.value||!!initial.value.trim()):
+ props.mode==='create'?!!name.value.trim()&&(mongo.value?!!initial.value.trim():!!databaseDDL.value):
  props.mode==='drop'?confirmation.value===props.database:
  props.mode==='import'?!!target.value&&!target.value.readOnly&&importCount.value>0:!!target.value))
 let disposed=false
@@ -87,7 +104,7 @@ async function submit(){
      const db=validateDatabaseName(kind,name.value)
      if(props.existing.includes(db))throw new Error('数据库名称已存在')
      if(mongo.value)await execute({action:'mongo.createDatabase',database:db,initialCollection:validateInitialCollection(initial.value),confirmed:true})
-     else await execute({action:'mysql.createDatabase',database:db,confirmed:true})
+     else await execute({action:'mysql.createDatabase',database:db,...(charset.value?{encoding:{charset:charset.value,...(collation.value?{collation:collation.value}:{})}}:{}),confirmed:true})
      if(!disposed)emit('changed',db)
      return
    }
@@ -124,7 +141,7 @@ async function submit(){
    }
  })
 }
-onMounted(()=>{if(!['create','drop'].includes(props.mode))void loadObjects()})
+onMounted(()=>{if(props.mode==='create'&&!mongo.value)void loadEncoding();else if(!['create','drop'].includes(props.mode))void loadObjects()})
 onBeforeUnmount(()=>{disposed=true})
 </script>
 <template>
@@ -139,6 +156,11 @@ onBeforeUnmount(()=>{disposed=true})
           <label class="field">{{ t('数据库名称') }}<input v-model="name" :aria-label="t('数据库名称')" :disabled="busy" maxlength="64" autofocus /></label>
           <label v-if="mongo" class="field">{{ t('初始集合') }}<input v-model="initial" :aria-label="t('初始集合')" :disabled="busy" maxlength="200" placeholder="items" /></label>
           <p v-if="mongo" class="helper">{{ t('MongoDB 需要创建至少一个集合才能持久化数据库。') }}</p>
+          <template v-else>
+            <DatabaseEncodingFields v-model:charset="charset" v-model:collation="collation" :options="encodingOptions" :loading="encodingLoading" :disabled="busy"/>
+            <p v-if="!encodingOptions&&!encodingLoading" class="helper">{{t('无法读取创建选项时可以使用服务器默认值。')}} <button class="btn secondary small" :disabled="busy" @click="loadEncoding">{{t('刷新')}}</button></p>
+            <div v-if="databaseDDL" class="ddl-preview"><span class="eyebrow">DDL</span><pre>{{databaseDDL}}</pre></div>
+          </template>
         </template>
         <template v-else-if="mode==='drop'">
           <p class="inline-message error">{{ t('删除数据库会永久移除其中的全部数据及对象。') }}</p>

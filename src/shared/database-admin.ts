@@ -26,3 +26,33 @@ export function validateManagedCollection(value:unknown):string{
  if(name.endsWith('.files')||name.endsWith('.chunks')||name.includes('\\'))throw new Error('INVALID_DATABASE: 不支持此集合的通用维护')
  return name
 }
+
+export interface DatabaseEncoding {charset?:string;collation?:string}
+export interface DatabaseCreationOptions {
+ charsets:{name:string;defaultCollation:string}[]
+ collations:{name:string;charset:string}[]
+ defaultCharset:string
+ defaultCollation:string
+ engines:string[]
+}
+export function encodingToken(value:unknown):string{
+ if(typeof value!=='string'||! /^[A-Za-z0-9_]{1,128}$/.test(value))throw Error('INVALID_DATABASE: 字符集或排序规则无效')
+ return value
+}
+export function normalizeDatabaseEncoding(value:unknown):DatabaseEncoding{
+ if(value===undefined)return {}
+ if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!['charset','collation'].includes(k)))throw Error('INVALID_DATABASE: 字符集或排序规则无效')
+ const input=value as DatabaseEncoding,charset=input.charset===undefined?undefined:encodingToken(input.charset),collation=input.collation===undefined?undefined:encodingToken(input.collation)
+ if(collation&&!charset)throw Error('INVALID_DATABASE: 请先选择字符集')
+ return {...(charset?{charset}:{}),...(collation?{collation}:{})}
+}
+export function databaseEncodingClause(value:unknown,metadata?:DatabaseCreationOptions):string{
+ const {charset,collation}=normalizeDatabaseEncoding(value)
+ if(metadata&&(charset&&!metadata.charsets.some(v=>v.name===charset)||collation&&!metadata.collations.some(v=>v.name===collation&&v.charset===charset)))throw Error('INVALID_DATABASE: 服务器不支持所选字符集或排序规则')
+ return (charset?' DEFAULT CHARACTER SET '+charset:'')+(collation?' COLLATE '+collation:'')
+}
+export function canCreateObject(kind:DatabaseKind,node?:import('./types').ExplorerNode){
+ if(!node?.database||protectedDatabase(kind,node.database)||kind==='redis'||kind==='clickhouse'&&['system','information_schema'].includes(node.database.toLowerCase()))return false
+ if(kind==='mongodb')return node.kind==='database'||node.kind==='collection'||node.kind==='mongo-category'&&node.category==='collections'
+ return node.kind==='database'||node.kind==='table'||node.kind==='view'
+}

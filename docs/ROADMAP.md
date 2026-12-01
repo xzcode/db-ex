@@ -375,3 +375,20 @@ checks cannot be guaranteed. M13.5 exact-candidate remote and release
 acceptance is pending; published v1.1.0 is unchanged. The Linux native
 upgrade from the real v1.1.0 DEB passed. See [M13](M13_DATA_COMPARE.md) for
 details, real test evidence and limits.
+
+### M13 official release closed
+
+v1.2.0 was published on 2026-11-30 at exact master commit 9232f29.
+All 33 master acceptance jobs passed, and the five native installers and
+three checksum files were verified and published. See
+[release](https://github.com/xzcode/db-ex/releases/tag/v1.2.0). Master then
+adopted the pinned EX Brand V1.0 product artwork in 3ee26f6.
+
+### v1.2.1 administration UI patch candidate
+
+Direct connected-profile database actions, compact secondary color menu,
+live MySQL/MariaDB database encoding metadata, native structured table
+designer and accessible MongoDB collection creation. Local actual-engine
+and UI acceptance passed. See [scope and evidence](ADMIN_CREATE.md).
+Remote compatibility, specialized CI and immutable release remain gated.
+M14 automation is being developed independently and is not included.

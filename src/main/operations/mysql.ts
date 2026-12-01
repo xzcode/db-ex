@@ -1,9 +1,10 @@
+import {createTableSql} from '../../shared/table-designer'
 import type { Connection } from 'mysql2/promise'
 import type { Connection as CoreConnection, FieldPacket, ResultSetHeader } from 'mysql2'
 import type { MysqlOperation, OperationResult, SqlRow, SqlValue } from '../../shared/types'
 import { checkAborted, databaseError, displayCell, emptyResult, MAX_BYTES, MAX_ROWS, MAX_VALUE_BYTES, page, requireWrite, resourceName, sqlRow, TIMEOUT_MS, type OperationContext } from './common'
 import { mysqlObjectCapabilities } from '../../shared/relational-capabilities'
-import { validateDatabaseName, protectedDatabase } from '../../shared/database-admin'
+import { validateDatabaseName, protectedDatabase, databaseEncodingClause, normalizeDatabaseEncoding, type DatabaseCreationOptions } from '../../shared/database-admin'
 import { compileMysqlFilter } from '../../shared/browse-filter'
 import { metric, metrics, mysqlFieldType, type ObjectInspection } from '../../shared/object-inspection'
 import { inspectSql, quoteIdentifier } from './sql-policy'
@@ -79,13 +80,31 @@ export class MysqlOperations {
     }
   }
 
+  private async databaseOptions(signal:AbortSignal):Promise<DatabaseCreationOptions>{
+    const charset=await this.query('SELECT CHARACTER_SET_NAME, DEFAULT_COLLATE_NAME FROM information_schema.CHARACTER_SETS ORDER BY CHARACTER_SET_NAME',[],signal,500)
+    const collations=await this.query('SELECT CHARACTER_SET_NAME,COLLATION_NAME FROM information_schema.COLLATION_CHARACTER_SET_APPLICABILITY WHERE CHARACTER_SET_NAME IS NOT NULL ORDER BY CHARACTER_SET_NAME,COLLATION_NAME',[],signal,10000)
+    const defaults=await this.query('SELECT @@character_set_server, @@collation_server',[],signal,1,false)
+    const engines=await this.query("SELECT ENGINE FROM information_schema.ENGINES WHERE SUPPORT IN ('YES','DEFAULT') ORDER BY ENGINE",[],signal,500)
+    if([charset,collations,defaults,engines].some(v=>v.truncated)||!defaults.values[0])throw Error('INVALID_DATABASE: 无法完整读取服务器创建选项')
+    return {charsets:charset.values.map(v=>({name:String(v[0]),defaultCollation:String(v[1])})),collations:collations.values.map(v=>({charset:String(v[0]),name:String(v[1])})),defaultCharset:String(defaults.values[0][0]),defaultCollation:String(defaults.values[0][1]),engines:engines.values.map(v=>String(v[0])).filter(v=>['innodb','myisam','aria','memory'].includes(v.toLowerCase()))}
+  }
   private async run(operation: MysqlOperation, context: OperationContext, signal: AbortSignal): Promise<OperationResult> {
     switch (operation.action) {
+      case 'mysql.createTable':{
+        requireWrite(context)
+        if(this.transaction)throw Error('TRANSACTION_ACTIVE: 当前已有未完成事务')
+        const sql=createTableSql(this.kind,operation.database,operation.definition,operation.definition?.engine||operation.definition?.encoding?.charset?await this.databaseOptions(signal):undefined)
+        await this.query(sql,[],signal,1,false)
+        return emptyResult('表已创建')
+      }
+      case 'mysql.databaseOptions': return {...emptyResult(''),databaseOptions:await this.databaseOptions(signal)}
       case 'mysql.createDatabase': case 'mysql.dropDatabase': {
         requireWrite(context)
         if (this.transaction) throw new Error('TRANSACTION_ACTIVE: 当前已有未完成事务')
         const database = quoteIdentifier(validateDatabaseName(this.kind, operation.database))
-        await this.query((operation.action === 'mysql.createDatabase' ? 'CREATE DATABASE ' : 'DROP DATABASE ') + database, [], signal, 1, false)
+        const encoding=operation.action==='mysql.createDatabase'?normalizeDatabaseEncoding(operation.encoding):{}
+        const suffix=encoding.charset?databaseEncodingClause(encoding,await this.databaseOptions(signal)):''
+        await this.query((operation.action === 'mysql.createDatabase' ? 'CREATE DATABASE ' : 'DROP DATABASE ') + database + suffix, [], signal, 1, false)
         return emptyResult(operation.action === 'mysql.createDatabase' ? '数据库已创建' : '数据库已删除')
       }
       case 'mariadb.object': case 'mariadb.sequenceRestart': return this.mariaObject(operation,context,signal)

@@ -4,7 +4,7 @@
 
 本地优先的桌面数据库工具，统一管理 **MySQL、MariaDB、MongoDB、Redis、SQLite、ClickHouse**。基于 Electron、Vue 3、TypeScript 与 Monaco，不依赖账号、云端服务或遥测。
 
-已发布版本及下载：[Releases](https://github.com/xzcode/db-ex/releases)。当前开发版本：**1.2.0**（M13 发布候选），已发布稳定版为 v1.1.0。M12 已完成正式发行。M13 新增数据差异比较、显式同步计划及批量任务。完整验收及发行要求见 [M13](docs/M13_DATA_COMPARE.md)、[M12](docs/M12_MIGRATION.md) 与 [路线图](docs/ROADMAP.md)。macOS 为 ad-hoc 签名，Windows 未商业代码签名。
+已发布版本及下载：[Releases](https://github.com/xzcode/db-ex/releases)。当前开发版本：**1.2.1**（管理界面修复候选）；已发布稳定版 v1.2.0，M13 已完成正式发行。新版本集成 EX Brand V1.0 产品 Logo、精简连接菜单、数据库编码选择和可视化新建表/集合。完整验收与限制见 [管理界面修复](docs/ADMIN_CREATE.md) 和 [路线图](docs/ROADMAP.md)。macOS 为 ad-hoc 签名，Windows 未商业代码签名。
 
 ## 功能
 
@@ -16,6 +16,7 @@
 | MariaDB / SQLite | SQL 查询对象、参数绑定、主键编辑、事务、单格/列修改及引擎专属元数据 |
 | ClickHouse | HTTP/HTTPS 适配器、表/视图浏览、精确类型、参数化查询、受控 DDL、批量插入和当前页导出 |
 | Redis | SCAN、String/Hash/List/Set/ZSet/Stream 浏览与编辑、TTL、String CAS 更新、明确选择 Key 的批量删除、受限命令台 |
+| 数据库与对象创建 | MySQL/MariaDB 实际服务器字符集和排序规则；四种表引擎可视化新建表与 DDL 预览；MongoDB 直接新建集合 |
 | 高级连接 | 直连、SOCKS5、HTTP CONNECT、SSH 密码/私钥/Agent、最多三个前置跳板、逐级指纹、SSH config 安全导入、TLS/mTLS |
 | 拓扑 | MongoDB URI/副本集/原生节点发现；Redis Standalone、Sentinel、Cluster；发现的新节点沿用代理/SSH 路由 |
 | 数据差异比较与增量同步 | 六引擎只读差异比较，显式选择新增/更新/删除，五引擎受保护回写，ClickHouse 审核导出；批量队列、加密配置及任务历史 |

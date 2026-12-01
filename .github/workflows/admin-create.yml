@@ -1,0 +1,64 @@
+name: Database creation and object administration
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: admin-create-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  server-create:
+    if: >-
+      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.1')
+    name: Database and object creation (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {engine: mysql, image: 'mysql:8.0'}
+          - {engine: mysql, image: 'mysql:8.4'}
+          - {engine: mariadb, image: 'mariadb:11.8'}
+          - {engine: mongodb, image: 'mongo:8.0'}
+          - {engine: clickhouse, image: 'clickhouse/clickhouse-server:25.8'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npx tsc --noEmit -p tsconfig.m11.json
+      - name: Isolated real mTLS database and object creation
+        env:
+          DBEX_ADMIN_CREATE: '1'
+          ENGINE: ${{ matrix.engine }}
+          IMAGE: ${{ matrix.image }}
+        run: bash scripts/test-m11-engine-docker.sh "$ENGINE" "$IMAGE"
+
+  sqlite-create:
+    if: >-
+      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.1')
+    name: SQLite structured table creation
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm run build:main
+      - name: SQLite structured table creation
+        run: |
+          node --import tsx scripts/test-admin-create.ts

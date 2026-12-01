@@ -116,6 +116,7 @@ export interface DataPreview {
   value?: string
 }
 export interface OperationResult extends DataPreview {
+  databaseOptions?: import('./database-admin').DatabaseCreationOptions
   inspection?: ObjectInspection
   totalRows?: string
   countLimited?: boolean
@@ -155,7 +156,10 @@ export type MysqlOperation =
   | ({action:'mariadb.sequenceRestart';value:string} & Entity & Confirmed)
   | ({ action: 'mysql.query'; database?: string; sql: string; parameters?: SqlValue[]; limit?: number; offset?: number } & Confirmed)
   | ({ action: 'mysql.structure' | 'mysql.inspect' } & Entity)
-  | ({ action: 'mysql.createDatabase' | 'mysql.dropDatabase'; database: string } & Confirmed)
+  | {action:'mysql.databaseOptions'}
+  | ({action:'mysql.createTable';database:string;definition:import('./table-designer').TableDraft} & Confirmed)
+  | ({ action: 'mysql.createDatabase'; database: string; encoding?:import('./database-admin').DatabaseEncoding } & Confirmed)
+  | ({ action: 'mysql.dropDatabase'; database: string } & Confirmed)
   | ({ action: 'mysql.browse'; filter: BrowseFilter; countOnly?: boolean; limit?: number; offset?: number } & Entity)
   | ({ action: 'mysql.insert'; values: SqlRow } & Entity & Confirmed)
   | ({ action: 'mysql.update'; key: SqlRow; original: SqlRow; changes: SqlRow } & Entity & Confirmed)
@@ -204,6 +208,7 @@ export type ClickHouseChange =
 export type ClickHouseTransferFormat='csv'|'jsonl'|'parquet'|'native'
 export interface ClickHouseTransfer {database:string;entity:string;direction:'import'|'export';format:ClickHouseTransferFormat;fields?:string[];filter?:{field:string;value:string}}
 export type ClickHouseOperation =
+  | ({action:'clickhouse.createTable';database:string;definition:import('./table-designer').TableDraft} & Confirmed)
   | ({action:'clickhouse.query';database?:string;sql:string;parameters?:Record<string,SqlValue>;limit?:number} & Confirmed)
   | ({action:'clickhouse.browse';limit?:number;offset?:number;sort?:import('./browse-filter').SortRule[];filter?:{field:string;value:string}} & Entity)
   | ({action:'clickhouse.structure'|'clickhouse.inspect'} & Entity)

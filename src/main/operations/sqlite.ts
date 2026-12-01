@@ -1,3 +1,4 @@
+import {createTableSql} from '../../shared/table-designer'
 import { DatabaseSync, backup, type SQLInputValue, type SQLOutputValue } from 'node:sqlite'
 import { realpathSync, statSync } from 'node:fs'
 import type { ExplorerNode, MysqlOperation, OperationResult, SqlRow, SqlValue } from '../../shared/types'
@@ -118,10 +119,15 @@ export class SqliteOperations {
   execute(op:MysqlOperation,ctx:OperationContext):OperationResult{
     checkAborted(ctx.signal)
     const policy=op.action==='mysql.query'?inspectSqliteSql(op.sql):undefined
-    const writing=policy?.mode==='write'||['mysql.begin','mysql.commit','mysql.insert','mysql.update','mysql.updateBatch','mysql.delete','mysql.import'].includes(op.action)
+    const writing=policy?.mode==='write'||['mysql.createTable','mysql.begin','mysql.commit','mysql.insert','mysql.update','mysql.updateBatch','mysql.delete','mysql.import'].includes(op.action)
     if(writing){requireWrite(ctx);this.writable();this.db.exec('PRAGMA query_only=OFF')}
     try{
       switch(op.action){
+        case 'mysql.createTable':{
+          if(this.transaction)throw Error('TRANSACTION_ACTIVE: 当前已有未完成事务')
+          this.db.exec(createTableSql('sqlite',op.database,op.definition))
+          return emptyResult('表已创建')
+        }
         case 'mysql.query':{
           if(op.database&&op.database!=='main')throw new Error('INVALID_OPERATION: 不支持的操作')
           const args=op.parameters??[]
