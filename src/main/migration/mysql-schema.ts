@@ -13,6 +13,10 @@ const numeric='[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?'
 const timestamp='CURRENT_TIMESTAMP(?:\\([0-6]?\\))?'
 const type='(?:TINYINT|SMALLINT|MEDIUMINT|INT|INTEGER|BIGINT|DECIMAL|NUMERIC|FLOAT|DOUBLE|REAL|BIT|CHAR|VARCHAR|BINARY|VARBINARY|TINYBLOB|BLOB|MEDIUMBLOB|LONGBLOB|TINYTEXT|TEXT|MEDIUMTEXT|LONGTEXT|DATE|TIME|DATETIME|TIMESTAMP|YEAR|JSON)(?:\\([0-9]{1,5}(?:,[0-9]{1,5})?\\))?(?: UNSIGNED)?(?: ZEROFILL)?|(?:ENUM|SET)\\('+quoted+'(?:,'+quoted+')*\\)'
 const columnPattern=new RegExp('^('+identifier+')\\s+(?:'+type+')(?:\\s+(?:CHARACTER SET '+word+'|COLLATE '+word+'|NOT NULL|NULL|DEFAULT (?:NULL|'+timestamp+'|'+numeric+'|'+quoted+"|[bB]'[01]+'|0x[0-9a-fA-F]+)|AUTO_INCREMENT|ON UPDATE "+timestamp+'|COMMENT '+quoted+'))*$','i')
+export function recognizedMysqlColumn(name:string,definition:string){
+ const match=columnPattern.exec(definition)
+ return !!match&&match[1]===q(name)
+}
 const indexColumn=identifier+'(?:\\([0-9]{1,5}\\))?(?: ASC| DESC)?'
 const indexPattern=new RegExp('^(PRIMARY KEY|(?:UNIQUE )?KEY '+identifier+')\\s*\\('+indexColumn+'(?:,\\s*'+indexColumn+')*\\)(?: USING BTREE)?$','i')
 const idPrefix=new RegExp('^('+identifier+')\\s+')

@@ -1,6 +1,6 @@
 import {createDesignStatements,editableColumn,designError,type ExistingColumn,type ExistingIndex,type ExistingConstraint} from '../../shared/object-design'
 import {sealDesign,verifyDesign} from './design-snapshot'
-import {parseMysqlShape} from '../migration/mysql-schema'
+import {parseMysqlShape,recognizedMysqlColumn} from '../migration/mysql-schema'
 import type { Connection } from 'mysql2/promise'
 import type { Connection as CoreConnection, FieldPacket, ResultSetHeader } from 'mysql2'
 import type { MysqlOperation, OperationResult, SqlRow, SqlValue } from '../../shared/types'
@@ -90,6 +90,13 @@ export class MysqlOperations {
     if([charset,collations,defaults,engines].some(v=>v.truncated)||!defaults.values[0])throw Error('INVALID_DATABASE: 无法完整读取服务器创建选项')
     return {charsets:charset.values.map(v=>({name:String(v[0]),defaultCollation:String(v[1])})),collations:collations.values.map(v=>({charset:String(v[0]),name:String(v[1])})),defaultCharset:String(defaults.values[0][0]),defaultCollation:String(defaults.values[0][1]),engines:engines.values.map(v=>String(v[0])).filter(v=>['innodb','myisam','aria','memory'].includes(v.toLowerCase()))}
   }
+  private async checksSupported(signal:AbortSignal){
+    const version=String((await this.query('SELECT VERSION()',[],signal,1,false)).values[0]?.[0]||'')
+    const v=version.replace(/^5\.5\.5-/,'').match(/^(\d+)\.(\d+)\.(\d+)/)
+    if(!v)return false
+    const n=Number(v[1])*1000000+Number(v[2])*1000+Number(v[3])
+    return n>=(this.kind==='mysql'?8000016:10002001)
+  }
   private async tableDesign(database:string,entity:string,signal:AbortSignal){
     const target=quoteIdentifier(database)+'.'+quoteIdentifier(entity),params=[database,entity]
     const metadata=await this.query('SELECT ENGINE,TABLE_TYPE,TABLE_COLLATION,TABLE_COMMENT,ROW_FORMAT FROM information_schema.TABLES WHERE TABLE_SCHEMA=? AND TABLE_NAME=? LIMIT 1',params,signal,1)
@@ -103,15 +110,18 @@ export class MysqlOperations {
     const triggers=await this.query('SELECT TRIGGER_NAME,ACTION_TIMING,EVENT_MANIPULATION,ACTION_STATEMENT FROM information_schema.TRIGGERS WHERE EVENT_OBJECT_SCHEMA=? AND EVENT_OBJECT_TABLE=? ORDER BY TRIGGER_NAME',params,signal,500)
     const fks=await this.query('SELECT CONSTRAINT_NAME, COLUMN_NAME, REFERENCED_TABLE_SCHEMA, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=? AND TABLE_NAME=? AND REFERENCED_TABLE_NAME IS NOT NULL ORDER BY CONSTRAINT_NAME,ORDINAL_POSITION',params,signal,500)
     if([fields,keyData,triggers,fks].some(v=>v.truncated))throw designError('无法完整读取对象结构')
-    const shape=parseMysqlShape(entity,definition)
+    const shape=parseMysqlShape(entity,definition),checkSupport=await this.checksSupported(signal)
     const constraints:ExistingConstraint[]=this.records(triggers).map(r=>({name:String(r.TRIGGER_NAME),kind:'trigger',definition:String(r.ACTION_TIMING)+' '+String(r.EVENT_MANIPULATION)+' '+String(r.ACTION_STATEMENT)}))
     const foreignRows=this.records(fks)
     for(const name of [...new Set(foreignRows.map(r=>String(r.CONSTRAINT_NAME)))]){
       const group=foreignRows.filter(r=>r.CONSTRAINT_NAME===name)
       constraints.push({name,kind:'foreign',definition:group.map(r=>String(r.COLUMN_NAME)+' → '+String(r.REFERENCED_TABLE_SCHEMA)+'.'+String(r.REFERENCED_TABLE_NAME)+'.'+String(r.REFERENCED_COLUMN_NAME)).join(', '),droppable:true})
     }
-    for(const other of shape?.other||[])if(!/^CONSTRAINT.*FOREIGN KEY/i.test(other))constraints.push({name:'constraint-'+constraints.length,kind:/CHECK/i.test(other)?'check':'other',definition:other})
-    const keys=this.records(keyData),primary=keys.filter(r=>r.Key_name==='PRIMARY').map(r=>String(r.Column_name))
+    for(const other of shape?.other||[])if(!/^CONSTRAINT.*FOREIGN KEY/i.test(other)){
+      const named=/^CONSTRAINT\s+(\x60(?:[^\x60]|\x60\x60)+\x60)\s+CHECK\b/i.exec(other)
+      constraints.push({name:named?named[1]!.slice(1,-1).replaceAll(String.fromCharCode(96).repeat(2),String.fromCharCode(96)):'constraint-'+constraints.length,kind:/CHECK/i.test(other)?'check':'other',definition:other,droppable:!!named&&checkSupport})
+    }
+    const keys=this.records(keyData),primary=keys.filter(r=>r.Key_name==='PRIMARY').sort((a,b)=>Number(a.Seq_in_index)-Number(b.Seq_in_index)).map(r=>String(r.Column_name))
     const columns:ExistingColumn[]=this.records(fields).map(r=>{
       const extra=String(r.Extra||''),c:ExistingColumn={name:String(r.Field),type:String(r.Type),nullable:r.Null==='YES',key:primary.includes(String(r.Field)),defaultExpression:r.Default===null||r.Default===undefined?undefined:String(r.Default),extra,comment:String(r.Comment||''),collation:r.Collation?String(r.Collation):undefined}
       // Never reconstruct an advanced attribute from a lossy metadata row.
@@ -120,6 +130,8 @@ export class MysqlOperations {
       if((!extra||extra==='auto_increment')&&!/zerofill/i.test(c.type)&&!foreignRows.some(f=>f.COLUMN_NAME===c.name)){
        c.draft=editableColumn(this.kind,c,r.Default,extra==='auto_increment',/unsigned/i.test(c.type))
       }
+      const native=shape?.columns.find(v=>v.name===c.name)?.definition
+      if(native&&recognizedMysqlColumn(c.name,native))c.nativeDefinition=native
       c.protected=!!extra&&extra!=='auto_increment'||foreignRows.some(f=>f.COLUMN_NAME===c.name)
       return c
     })
@@ -131,7 +143,7 @@ export class MysqlOperations {
     // The counter is data-dependent. Retain the entire original DDL for
     // viewing and conflict checking, even if this conservatively rejects a
     // concurrent auto-increment insert.
-    return sealDesign({kind:this.kind,database,entity,engine:String(info.ENGINE),definition,columns,indexes,constraints,options:{collation:String(info.TABLE_COLLATION||''),comment:String(info.TABLE_COMMENT||''),rowFormat:String(info.ROW_FORMAT||'')},writable})
+    return sealDesign({kind:this.kind,database,entity,engine:String(info.ENGINE),definition,columns,indexes,constraints,options:{collation:String(info.TABLE_COLLATION||''),comment:String(info.TABLE_COMMENT||''),rowFormat:String(info.ROW_FORMAT||''),checkConstraints:String(checkSupport)},writable,primaryKeys:primary})
   }
   private async run(operation: MysqlOperation, context: OperationContext, signal: AbortSignal): Promise<OperationResult> {
     switch (operation.action) {
@@ -140,6 +152,7 @@ export class MysqlOperations {
         requireWrite(context)
         if(this.transaction)throw Error('TRANSACTION_ACTIVE: 当前已有未完成事务')
         const actual=await this.tableDesign(operation.database,operation.entity,signal)
+        if(operation.changes.some(c=>c.kind==='add-check'||c.kind==='drop-check')&&actual.options.checkConstraints!=='true')throw designError('服务器版本不支持 CHECK 约束')
         const metadata=operation.changes.some(c=>c.kind==='options')?await this.databaseOptions(signal):undefined
         const statements=verifyDesign(actual,operation.baseline,operation.changes,metadata)
         // Server DDL has its own metadata lock. We do not claim distributed
@@ -151,6 +164,7 @@ export class MysqlOperations {
       case 'mysql.createTable':{
         requireWrite(context)
         if(this.transaction)throw Error('TRANSACTION_ACTIVE: 当前已有未完成事务')
+        if(operation.definition?.checks?.length&&!await this.checksSupported(signal))throw designError('服务器版本不支持 CHECK 约束')
         const [sql]=createDesignStatements(this.kind,operation.database,operation.definition,operation.definition?.engine||operation.definition?.encoding?.charset?await this.databaseOptions(signal):undefined)
         await this.query(sql!,[],signal,1,false)
         return emptyResult('表已创建')

@@ -1,5 +1,5 @@
 import {createDesignStatements,editableColumn,designError,type ExistingColumn} from '../../shared/object-design'
-import {sealDesign,verifyDesign} from './design-snapshot'
+import {sealDesign,verifyDesign,nativeCheckMetadata} from './design-snapshot'
 import type { ClickHouseClient } from '@clickhouse/client'
 import type { ClickHouseSettings } from '@clickhouse/client'
 import {randomUUID} from 'node:crypto'
@@ -139,7 +139,9 @@ export class ClickHouseOperations{
    if(!c.protected){c.draft=editableColumn('clickhouse',c,literal);if(c.draft&&expression==='NULL')c.draft.defaultMode='null'}
    return c
   })
-  return sealDesign({kind:'clickhouse',database,entity,engine:info.engine!,definition:info.create_table_query!,columns,indexes:indexes.rows.map(r=>({name:r.name!,definition:r.type+' ('+r.expr+') GRANULARITY '+r.granularity,droppable:true,columns:columns.filter(c=>r.expr===c.name).map(c=>c.name)})),constraints:[],options:{sortingKey:info.sorting_key||'',partitionKey:info.partition_key||'',primaryKey:info.primary_key||'',samplingKey:info.sampling_key||'',comment:info.comment||''},writable:['MergeTree','ReplacingMergeTree'].includes(info.engine!)&&!['system','information_schema'].includes(database.toLowerCase())})
+  const version=(await this.select('SELECT version() AS version',{},context,1)).rows[0]?.version||''
+  const v=/^(\d+)\.(\d+)/.exec(version),commentSupported=!!v&&(Number(v[1])>23||Number(v[1])===23&&Number(v[2])>=9)
+  return sealDesign({kind:'clickhouse',database,entity,engine:info.engine!,definition:info.create_table_query!,columns,indexes:indexes.rows.map(r=>({name:r.name!,definition:r.type+' ('+r.expr+') GRANULARITY '+r.granularity,droppable:true,columns:columns.filter(c=>r.expr===c.name).map(c=>c.name)})),constraints:nativeCheckMetadata(info.create_table_query!),options:{commentSupported:String(commentSupported),sortingKey:info.sorting_key||'',partitionKey:info.partition_key||'',primaryKey:info.primary_key||'',samplingKey:info.sampling_key||'',comment:info.comment||''},writable:['MergeTree','ReplacingMergeTree'].includes(info.engine!)&&!['system','information_schema'].includes(database.toLowerCase())})
  }
  async execute(op:ClickHouseOperation,context:OperationContext):Promise<OperationResult>{
   if(op.action==='clickhouse.tableDesign')return {columns:[],rows:[],tableDesign:await this.tableDesign(op.database,op.entity,context)}

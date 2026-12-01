@@ -61,3 +61,4 @@ jobs:
       - name: SQLite structured create and edit
         run: |
           node --import tsx scripts/test-object-design.ts
+          node --import tsx scripts/test-object-design-rebuild.ts

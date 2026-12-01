@@ -145,7 +145,7 @@ async function installBridge(page: Page) {
       async execute(id: string, op: any) {
         calls.push({ sessionId: id, ...op })
         if(op.action==='mysql.tableDesign'||op.action==='clickhouse.tableDesign'){
-         return {columns:[],rows:[],tableDesign:{kind:id==='ch'?'clickhouse':id==='maria'?'mariadb':'mysql',database:op.database,entity:op.entity,engine:id==='ch'?'MergeTree':'InnoDB',definition:'CREATE TABLE users (id BIGINT PRIMARY KEY, name VARCHAR(64))',revision:'fixture-schema',writable:true,columns:[{name:'id',type:'BIGINT',key:true,nullable:false},{name:'name',type:'VARCHAR(64)',key:false,nullable:true,draft:{name:'name',type:'VARCHAR',parameters:'64',nullable:true,key:false,autoIncrement:false,unsigned:false,defaultMode:'none',defaultValue:'',comment:''}}],indexes:[{name:'PRIMARY',definition:'PRIMARY (id)',primary:true,columns:['id'],droppable:false}],constraints:[],options:{comment:'fixture'}}}
+         return {columns:[],rows:[],tableDesign:{kind:id==='ch'?'clickhouse':id==='maria'?'mariadb':'mysql',database:op.database,entity:op.entity,engine:id==='ch'?'MergeTree':'InnoDB',definition:'CREATE TABLE users (id BIGINT PRIMARY KEY, name VARCHAR(64))',revision:'fixture-schema',writable:true,primaryKeys:['id'],columns:[{name:'id',type:'BIGINT',key:true,nullable:false},{name:'name',type:'VARCHAR(64)',key:false,nullable:true,nativeDefinition:'`name` VARCHAR(64) NULL',draft:{name:'name',type:'VARCHAR',parameters:'64',nullable:true,key:false,autoIncrement:false,unsigned:false,defaultMode:'none',defaultValue:'',comment:''}}],indexes:[{name:'PRIMARY',definition:'PRIMARY (id)',primary:true,columns:['id'],droppable:false}],constraints:[],options:{comment:'fixture'}}}
         }
         if(op.action==='mysql.alterTable'||op.action==='clickhouse.alterTable')return {columns:[],rows:[],message:'表结构已保存'}
         if(op.action==='mongo.collectionDesign')return {columns:[],rows:[],collectionDesign:{database:op.database,entity:op.entity,revision:'fixture-collection',identity:'fixture-id',settings:{validator:'{}',validationLevel:'strict',validationAction:'error'},options:'{}',indexes:['{"name":"_id_","key":{"_id":1}}'],writable:true}}
@@ -945,6 +945,43 @@ test('object designer: edit a table using staged native structure changes',async
  await expect(designer).toHaveCount(0)
  await expect.poll(()=>page.evaluate(()=>((window as any).__dbexCalls as any[]).find(c=>c.action==='mysql.alterTable'))).toMatchObject({database:'app',entity:'users',confirmed:true,baseline:{revision:'fixture-schema'},changes:[{kind:'add-column',column:{name:'remark',type:'VARCHAR',parameters:'128'}}]})
 })
+test('object designer: staged primary key, column position and CHECK preview',async({page})=>{
+ await connect(page,'MySQL Local')
+ const tree=page.locator('.resource-list[data-active-session="true"]')
+ await tree.locator('.resource-node[data-object-kind="database"]').first().click()
+ await tree.locator('.resource-node[data-object-kind="table"]').filter({hasText:'users'}).click({button:'right'})
+ await page.locator('.database-context-menu').getByRole('button',{name:'设计表',exact:true}).click()
+ const designer=page.getByRole('dialog',{name:'设计表',exact:true})
+ await designer.getByRole('button',{name:/添加字段/}).click()
+ await designer.getByLabel('字段名称',{exact:true}).fill('region')
+ await designer.getByLabel('字段类型',{exact:true}).selectOption('VARCHAR')
+ await designer.getByRole('checkbox',{name:'允许 NULL',exact:true}).uncheck()
+ await designer.getByRole('button',{name:'加入修改计划',exact:true}).click()
+ await designer.locator('.object-designer-tabs').getByRole('button',{name:'主键',exact:true}).click()
+ await designer.getByRole('button',{name:/添加字段/}).click()
+ await designer.getByLabel('主键 2',{exact:true}).selectOption('region')
+ await designer.getByRole('button',{name:'加入修改计划',exact:true}).click()
+ await designer.locator('.object-designer-tabs').getByRole('button',{name:'字段',exact:true}).click()
+ await designer.locator('.design-record-grid tbody tr').filter({hasText:'VARCHAR(64)'}).click()
+ await designer.getByRole('button',{name:'调整字段顺序',exact:true}).click()
+ await designer.getByLabel('字段位置',{exact:true}).selectOption('')
+ await designer.getByRole('button',{name:'加入修改计划',exact:true}).click()
+ await designer.locator('.object-designer-tabs').getByRole('button',{name:'外键与约束',exact:true}).click()
+ await designer.getByLabel('约束名称',{exact:true}).fill('region_check')
+ await designer.getByLabel('字段名称',{exact:true}).selectOption('region')
+ await designer.getByLabel('比较运算符',{exact:true}).selectOption('IS NOT NULL')
+ await designer.getByRole('button',{name:'加入修改计划',exact:true}).last().click()
+ await designer.locator('.object-designer-tabs').getByRole('button',{name:'SQL 预览',exact:true}).click()
+ await expect(designer.locator('.design-ddl')).toContainText('DROP PRIMARY KEY')
+ await expect(designer.locator('.design-ddl')).toContainText('ADD PRIMARY KEY')
+ await expect(designer.locator('.design-ddl')).toContainText('FIRST')
+ await expect(designer.locator('.design-ddl')).toContainText('CHECK')
+ await designer.getByRole('button',{name:'解锁此会话',exact:true}).click()
+ await designer.getByRole('button',{name:'保存结构',exact:true}).click()
+ await expect(designer).toHaveCount(0)
+ await expect.poll(()=>page.evaluate(()=>((window as any).__dbexCalls as any[]).find(c=>c.action==='mysql.alterTable')?.changes.map((c:any)=>c.kind))).toEqual(['add-column','set-primary','move-column','add-check'])
+})
+
 test('object designer: Mongo collection validation edit is staged until save',async({page})=>{
  await connect(page,'Mongo Local')
  const tree=page.locator('.resource-list[data-active-session="true"]')

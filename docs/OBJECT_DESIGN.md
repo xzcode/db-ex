@@ -126,3 +126,80 @@ passed. New seven-job native object-design CI covers six engine images
 (MySQL 8.0/8.4, MariaDB, MongoDB, Redis, ClickHouse) and SQLite. Existing
 M11/M12/M13/administration gates remain enabled for the feature branch.
 Remote and packaged acceptance are still required before release.
+
+## Advanced relational designer — batch 2
+
+The first six-engine candidate c990ff1 passed all 47 PR acceptance jobs:
+seven native object-design, six administration, fifteen M11 compatibility/
+upgrade, seven M12, seven M13, four integrated/native and one macOS ad-hoc.
+This batch extends the same independent feature; v1.2.1 is unchanged.
+
+- MySQL/MariaDB: ordered primary-key editor, native single ALTER for
+  dropping/adding the selected key, field positioning FIRST/AFTER from
+  validated original native declarations, supported auto-increment
+  edits, named CHECK creation/removal and creation-time CHECK settings.
+  Primary key fields must be non-null; existing auto-increment must retain
+  a valid leading primary key or be explicitly disabled before changing
+  the key. CHECK support is server-version checked (MySQL >=8.0.16,
+  MariaDB >=10.2.1). Unsupported original declarations remain protected.
+- SQLite: type/default/nullability edits of representable columns,
+  column ordering, ordered primary-key selection, named CHECK and
+  foreign-key addition/removal, and STRICT toggle. A rebuild uses the
+  original native table definition's complete unmodified column and
+  table clauses, index SQL and owned trigger SQL. Inside BEGIN IMMEDIATE,
+  create a uniquely scoped replacement, copy retained records using
+  native SQLite, validate exact row counts, storage classes, values and
+  rowid identity before swapping, restore indexes/triggers and preserve
+  the auto-increment sequence, and check foreign-key integrity before
+  commit. No writable_schema or disabled foreign-key enforcement. Failure
+  rolls back the entire transaction; schema_version adds stale-schema
+  detection. No overall row-count ceiling is introduced.
+- Rebuild scope: ordinary fully readable tables, including existing
+  outgoing foreign keys, table-owned triggers, partial/expression indexes
+  and CHECK clauses. Inbound/self-referencing foreign keys, dependent
+  views or external triggers, hidden/generated columns, unsafe grammar,
+  special primary-key semantics and changing WITHOUT ROWID primary keys
+  remain guarded. Rebuild and rename/drop column operations must be
+  saved separately. Type conversions that would change original storage
+  class/value or rowid are refused rather than silently coercing data.
+  Unchanged complex inline declarations can be retained verbatim; only
+  supported simple fields are directly editable. Original table options
+  STRICT/WITHOUT ROWID are preserved unless STRICT is explicitly changed.
+- ClickHouse: native CHECK creation/drop and table comment editing
+  (comment supported from 23.9), actual named constraint metadata.
+  CHECK applies to future inserts, not automatic validation of old rows.
+  Existing sorting/partition key redesign remains out of scope.
+- Common UI: ordered Primary key tab, field-position chooser, structured
+  named CHECK editor and staged actual SQL preview; SQLite capability
+  diagnostics and ClickHouse CHECK semantics displayed explicitly.
+  English, Simplified and Traditional Chinese labels are complete for
+  the added features, with existing language fallback retained.
+
+References: [SQLite generalized ALTER TABLE](https://www.sqlite.org/lang_altertable.html),
+[MySQL CHECK constraints](https://dev.mysql.com/doc/refman/8.0/en/create-table-check-constraints.html),
+[ClickHouse ALTER CONSTRAINT](https://clickhouse.com/docs/reference/statements/alter/constraint),
+[ClickHouse MODIFY COMMENT](https://clickhouse.com/docs/reference/statements/alter/comment).
+
+### Batch 2 acceptance
+
+Real MySQL 8.0.46 and MariaDB 10.11.14: composite key change, native
+column ordering retaining the original declaration, CHECK enforcement
+and removal, existing rows/defaults/foreign key retained. ClickHouse
+25.8.33.6: CHECK enforcement on new insert and removal, comment change.
+SQLite original and advanced fixtures passed on Node 22.23.5 and Node
+24: exact signed 64-bit and binary values, owned trigger behavior,
+partial index, original and new CHECK/foreign keys, STRICT, ordered
+composite primary key, rowid, deleted high sequence retained, stale
+schema rejection and transaction rollback on constraint/data-conversion
+failure. The new fixture runs in the existing seven-job object-designer
+CI matrix. Application and fixture TypeScript checks and production
+build passed; 217 unit tests passed, zero failed, 11 local environment
+skips. Both staged-edit UI scenarios passed after fixing explicit
+accessible labels; initial Chromium target crashes were environmental
+and recovered after removing the ignored previous linux-unpacked output.
+
+This batch does not change MongoDB or Redis behavior. Their first-batch
+native create/edit CI passed; advanced visual JSON Schema, binary editing,
+full member management, trigger design, complex SQLite dependent-object
+rebuild, and ClickHouse key/partition redesign remain follow-up. Do not
+claim full Navicat parity or release until exact-head remote CI passes.

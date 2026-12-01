@@ -120,6 +120,38 @@ try{
    await execute({action:'mysql.query',database,sql:'INSERT INTO items (id) VALUES (2)',confirmed:true})
    const check=await execute({action:'mysql.query',database,sql:'SELECT note FROM items WHERE id=2'})
    assert.equal(check.rows[0]?.note,'initial','Native MODIFY must preserve original default')
+   const fresh=(await execute({action:readAction,database,entity:'items'})).tableDesign!
+   assert(fresh.columns.find(c=>c.name==='note')?.nativeDefinition,'Native declaration required for lossless order change')
+   const region={...newTableColumn(kind,'region'),type:'VARCHAR',parameters:'16',nullable:false,defaultMode:'literal' as const,defaultValue:'global'}
+   const advanced:TableChange[]=[
+    {kind:'add-column',column:region},
+    {kind:'set-primary',columns:['id','region']},
+    {kind:'move-column',name:'note',after:null},
+    {kind:'add-check',check:{name:'valid_region',column:'region',operator:'!=',valueType:'text',value:''}}
+   ]
+   await execute({action:alterAction,database,entity:'items',baseline:fresh,changes:advanced,confirmed:true})
+   const advancedAfter=(await execute({action:readAction,database,entity:'items'})).tableDesign!
+   assert.deepEqual(advancedAfter.primaryKeys,['id','region'])
+   assert.equal(advancedAfter.columns[0]?.name,'note')
+   assert(advancedAfter.constraints.some(c=>c.name==='valid_region'&&c.droppable))
+   assert(advancedAfter.constraints.some(c=>c.kind==='foreign'))
+   await assert.rejects(execute({action:'mysql.query',database,sql:"INSERT INTO items (id,region) VALUES(3,'')",confirmed:true}))
+   assert.equal((await execute({action:'mysql.query',database,sql:'SELECT note FROM items WHERE id=1'})).rows[0]?.note,'original')
+   await execute({action:alterAction,database,entity:'items',baseline:advancedAfter,changes:[{kind:'drop-check',name:'valid_region'}],confirmed:true})
+   assert(!(await execute({action:readAction,database,entity:'items'})).tableDesign!.constraints.some(c=>c.name==='valid_region'))
+   console.log(kind+' native composite primary-key change, lossless column reorder, CHECK enforcement and drop passed')
+
+  }
+  if(kind==='clickhouse'){
+   const fresh=(await execute({action:readAction,database,entity:'items'})).tableDesign!
+   const changes:TableChange[]=[{kind:'add-check',check:{name:'positive_id',column:'id',operator:'>',valueType:'number',value:'0'}},{kind:'options',comment:'Updated table comment'}]
+   await execute({action:alterAction,database,entity:'items',baseline:fresh,changes,confirmed:true})
+   const next=(await execute({action:readAction,database,entity:'items'})).tableDesign!
+   assert.equal(next.options.comment,'Updated table comment');assert(next.constraints.some(c=>c.name==='positive_id'&&c.droppable))
+   await assert.rejects(rawClickHouse!.command({query:'INSERT INTO '+database+'.items (id) VALUES (0)'}))
+   await execute({action:alterAction,database,entity:'items',baseline:next,changes:[{kind:'drop-check',name:'positive_id'}],confirmed:true})
+   assert(!(await execute({action:readAction,database,entity:'items'})).tableDesign!.constraints.some(c=>c.name==='positive_id'))
+   console.log('ClickHouse native CHECK and table comment edit passed')
   }
   console.log(kind+' native create with indexes/constraints, guarded ALTER, preservation of rows, stale revision and drop dependency passed')
  }

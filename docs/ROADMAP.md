@@ -402,3 +402,15 @@ Initial six-engine local acceptance and targeted UI tests passed.
 Advanced constraint/trigger designers, full SQLite table rebuild and
 specialized engine options remain explicit follow-up. Keep separate from
 v1.2.1 publication and M14 automation until exact-candidate CI passes.
+
+#### Advanced object designer batch 2
+
+Added ordered primary-key and native field positioning (MySQL/MariaDB),
+structured CHECK creation/drop, guarded SQLite transactional rebuild
+with exact values/rowid, preserved indexes, owned triggers, sequence
+and constraints, SQLite STRICT and foreign-key editing, and native
+ClickHouse CHECK/table comment changes. Prior six-engine candidate
+passed all 47 CI jobs; new local native/UI checks passed. See
+[advanced scope and limits](OBJECT_DESIGN.md). Complex dependent-object
+migration and remaining MongoDB/Redis/ClickHouse/trigger enhancements
+are explicit follow-up; this remains a separate draft feature branch.
