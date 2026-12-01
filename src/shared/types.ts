@@ -116,8 +116,11 @@ export interface DataPreview {
   value?: string
 }
 export interface OperationResult extends DataPreview {
+  programDesign?:import('./program-design').ProgramSnapshot
+  programObjects?:import('./program-design').ProgramSummary[]
   tableDesign?:import('./object-design').TableDesignSnapshot
   collectionDesign?:import('./collection-design').CollectionDesignSnapshot
+  redisBinary?:import('./redis-binary').RedisBinaryPage
   databaseOptions?: import('./database-admin').DatabaseCreationOptions
   inspection?: ObjectInspection
   totalRows?: string
@@ -154,6 +157,7 @@ interface Entity { database: string; entity: string }
 export interface SqlGridEdit {key:SqlRow;original:SqlRow;changes:SqlRow}
 export interface MongoGridEdit {original:string;document:string}
 export type MysqlOperation =
+  | import('./program-design').ProgramOperation
   | ({action:'mariadb.object';view:'sequence'|'history'|'partitions';limit?:number;offset?:number} & Entity)
   | ({action:'mariadb.sequenceRestart';value:string} & Entity & Confirmed)
   | ({ action: 'mysql.query'; database?: string; sql: string; parameters?: SqlValue[]; limit?: number; offset?: number } & Confirmed)
@@ -195,6 +199,8 @@ export type MongoOperation =
   | ({ action: 'mongo.dropIndex'; name: string } & Entity & Confirmed)
 export type RedisValueType = 'string' | 'hash' | 'list' | 'set' | 'zset' | 'stream'
 export type RedisOperation =
+  | {action:'redis.getBinary';key:string;cursor?:string;offset?:number;pattern?:string}
+  | ({action:'redis.setBinary';key:string;value:import('./redis-binary').RedisByteInput;expected:import('./redis-binary').RedisStringOriginal} & Confirmed)
   | ({action:'redis.createKey';definition:import('./redis-design').RedisCreateDraft} & Confirmed)
   | ({action:'redis.editMember';edit:import('./redis-design').RedisMemberEdit} & Confirmed)
   | ({action:'redis.designKey';key:string;next:string;type:RedisValueType;ttl?:number} & Confirmed)
@@ -218,6 +224,7 @@ export type ClickHouseChange =
 export type ClickHouseTransferFormat='csv'|'jsonl'|'parquet'|'native'
 export interface ClickHouseTransfer {database:string;entity:string;direction:'import'|'export';format:ClickHouseTransferFormat;fields?:string[];filter?:{field:string;value:string}}
 export type ClickHouseOperation =
+  | import('./program-design').ProgramOperation
   | ({action:'clickhouse.tableDesign'} & Entity)
   | ({action:'clickhouse.alterTable';baseline:import('./object-design').TableDesignSnapshot;changes:import('./object-design').TableChange[]} & Entity & Confirmed)
   | ({action:'clickhouse.createTable';database:string;definition:import('./object-design').ExtendedTableDraft} & Confirmed)

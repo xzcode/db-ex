@@ -1,3 +1,7 @@
+import {programDesignTraditional} from './catalog-program-design'
+import {designerAdvancedTraditional} from './catalog-designer-advanced'
+import {mongoSchemaTraditional} from './catalog-mongo-schema'
+import {redisAdvancedTraditional} from './catalog-redis-advanced'
 import {objectDesignTraditional,objectDesignCatalogs} from './catalog-object-design'
 import {creationTraditional,creationCatalogs} from './catalog-create-objects'
 import {compareTraditional,compareEntryCatalogs} from './catalog-data-compare'
@@ -121,7 +125,7 @@ export function resolveLocale(preference: LanguagePreference, systemLanguage: st
 }
 export const catalogs: Readonly<Record<Locale, Readonly<Record<string, string>>>> = {
   'zh-CN': {}, en,
-  'zh-TW': { ...zh_TW, ...connectionCatalogs['zh-TW'], ...indexHelpCatalogs['zh-TW'], ...navigationCatalogs['zh-TW'], ...queryEditorCatalogs['zh-TW'], ...gridEditCatalogs['zh-TW'], ...clickHouseManagementCatalogs['zh-TW'], ...migrationCatalogs['zh-TW'], ...uiRefinementCatalogs['zh-TW'], ...queryRefinementCatalogs['zh-TW'], ...qRefinementTraditional, ...qFollowupTraditional,...compareTraditional,...creationTraditional,...objectDesignTraditional },
+  'zh-TW': { ...zh_TW, ...connectionCatalogs['zh-TW'], ...indexHelpCatalogs['zh-TW'], ...navigationCatalogs['zh-TW'], ...queryEditorCatalogs['zh-TW'], ...gridEditCatalogs['zh-TW'], ...clickHouseManagementCatalogs['zh-TW'], ...migrationCatalogs['zh-TW'], ...uiRefinementCatalogs['zh-TW'], ...queryRefinementCatalogs['zh-TW'], ...qRefinementTraditional, ...qFollowupTraditional,...compareTraditional,...creationTraditional,...objectDesignTraditional, ...designerAdvancedTraditional, ...mongoSchemaTraditional, ...redisAdvancedTraditional, ...programDesignTraditional },
   'ja': { ...ja, ...connectionCatalogs['ja'], ...indexHelpCatalogs['ja'], ...navigationCatalogs['ja'], ...queryEditorCatalogs['ja'], ...gridEditCatalogs['ja'], ...clickHouseManagementCatalogs['ja'], ...migrationCatalogs['ja'], ...uiRefinementCatalogs['ja'], ...compareEntryCatalogs['ja'], ...creationCatalogs['ja'], ...objectDesignCatalogs['ja'] },
   'ko': { ...ko, ...connectionCatalogs['ko'], ...indexHelpCatalogs['ko'], ...navigationCatalogs['ko'], ...queryEditorCatalogs['ko'], ...gridEditCatalogs['ko'], ...clickHouseManagementCatalogs['ko'], ...migrationCatalogs['ko'], ...uiRefinementCatalogs['ko'], ...compareEntryCatalogs['ko'], ...creationCatalogs['ko'], ...objectDesignCatalogs['ko'] },
   'de': { ...de, ...connectionCatalogs['de'], ...indexHelpCatalogs['de'], ...navigationCatalogs['de'], ...queryEditorCatalogs['de'], ...gridEditCatalogs['de'], ...clickHouseManagementCatalogs['de'], ...migrationCatalogs['de'], ...uiRefinementCatalogs['de'], ...compareEntryCatalogs['de'], ...creationCatalogs['de'], ...objectDesignCatalogs['de'] },

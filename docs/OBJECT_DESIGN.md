@@ -1,205 +1,357 @@
-# Native object designer — all six database engines
+# Native object designers — batches 1–8
 
-## Reference and design
+## Development and release status
 
-Navicat's [Object Designer](https://www.navicat.com/en/products/object-designer?product=navicat-for-mysql)
-provides a tabbed object-creation interface. Its [MongoDB overview](https://www3.navicat.com/en/what-is-navicat-for-mongodb)
-and [Redis Data Editor](https://www.navicat.com/en/products/data-editor-for-redis?product=navicat-for-redis)
-describe engine-specific object and value editors. DB EX uses these workflow
-ideas, not copied artwork or UI assets. The DB EX implementation keeps its
-own themes, localization, native write confirmation and independent database
-capability boundaries.
+The native object-design feature is developed on `feature/object-design-native`
+([PR #25](https://github.com/xzcode/db-ex/pull/25)), based on the separately
+accepted v1.2.1 administration patch. The package version remains **1.2.1**
+until a release candidate is selected. These changes do not replace existing
+release assets and do not include M14 automation.
 
-This feature branch is based on the separately accepted v1.2.1 administration
-patch. No M14 automation changes are included. The package version remains
-the base development version until the next release candidate is selected;
-do not overwrite v1.2.1 release assets.
+This document describes the current implementation, including batches 3–8.
+Historical validation is separated from the acceptance required for the new
+candidate. Passing checks on an earlier commit does not validate later changes;
+see [Acceptance and evidence](#acceptance-and-evidence).
 
-## Implemented first complete six-engine batch
+The workflow is informed by Navicat's [Object Designer](https://www.navicat.com/en/products/object-designer?product=navicat-for-mysql),
+[MongoDB overview](https://www3.navicat.com/en/what-is-navicat-for-mongodb), and
+[Redis Data Editor](https://www.navicat.com/en/products/data-editor-for-redis?product=navicat-for-redis).
+DB EX uses its own UI, themes and assets. The scope below is not a claim of full
+Navicat feature parity.
 
-### Relational and analytical objects
+## Current capability matrix
 
-- Database, table context menu, object-list toolbar and object workbench
-  expose Create table / Design table. Creation uses a tabbed field editor,
-  index editor, foreign-key editor (SQL family / SQLite), table options and
-  SQL preview. ClickHouse additionally supports sorting/partition keys
-  and native minmax, set(100), bloom_filter(0.01) skipping indexes.
-- New tables can include ordered composite keys, common supported scalar
-  types, lengths/precision, nullability, auto increment, unsigned,
-  literal/current-timestamp defaults, encoding/engine/comment options.
-  Ordinary foreign-key mappings and delete/update rules are structured;
-  normal/unique secondary indexes support ordered columns. SQLite creates
-  the table and indexes in one transaction.
-- Existing-table designer loads native metadata and original DDL, including
-  actual fields, indexes, foreign-key metadata, visible constraints and
-  trigger definitions, and engine-specific options. It stages explicit
-  ADD, RENAME, MODIFY (representable fields on MySQL/MariaDB/ClickHouse),
-  DROP COLUMN, index add/drop, SQL-family foreign-key add/drop and
-  SQL-family table engine/default-encoding/comment changes. Primary
-  keys and unsupported column attributes are protected from lossy rewrites.
-- User can inspect or remove staged changes and review actual SQL. Main
-  process re-reads the original schema and compares the complete snapshot
-  before applying typed changes. It never executes arbitrary DDL from the
-  renderer's preview string. MySQL/MariaDB/ClickHouse issue native ALTER
-  commands, SQLite executes all statements inside BEGIN IMMEDIATE/COMMIT
-  and rolls back on failure. External concurrent administrative DDL is
-  not globally locked on independent servers; use a quiescent schema.
-  MySQL SHOW CREATE includes the auto-increment counter, so a concurrent
-  insert can conservatively invalidate the original snapshot.
-- No unconfirmed whole-table rebuild, implicit replacement or disabling
-  of foreign-key enforcement. Affected clean object tabs are refreshed by
-  reopening; unrelated queries and connection state are preserved.
-  Dirty object tabs block entering structure editing.
+| Engine | Tables, collections or keys | Views and program objects |
+| --- | --- | --- |
+| MySQL | Structured CREATE and staged ALTER; fields and defaults, generated fields, ordered primary keys, indexes, foreign keys, CHECK constraints, field order, supported table options | Native views, triggers, SQL functions and procedures: list, create, inspect, edit body, delete |
+| MariaDB | Independent native adapter with the same supported table-design categories and MariaDB version checks | Native views, triggers, SQL functions and procedures: list, create, inspect, edit body, delete |
+| SQLite | Structured CREATE, native incremental ALTER and guarded transactional rebuild; keys, indexes, CHECK/foreign keys, STRICT; generated columns for supported creation/addition operations | Native views and triggers, with transactional replacement and dependency checks; no stored-function/procedure nodes |
+| MongoDB | Collection options and validator, visual nested JSON Schema, raw JSON/EJSON, guarded index operations | The collection designer does not invent relational trigger or stored-procedure capabilities |
+| Redis | Six native key types; TTL/rename, text and binary values, paged String editing and guarded member operations | Key/member operations follow Redis semantics; no table or DDL abstraction |
+| ClickHouse | Six supported MergeTree-family engines; scalar/compound fields, defaults, MATERIALIZED/ALIAS, codecs, key expressions, TTL, selected settings, indexes/CHECK and materialization | Ordinary views and SQL user-defined functions; functions have server-wide scope |
 
-### MongoDB
+The table and collection entry points are available from database/object menus,
+object catalogs and their workbenches. **Views & program objects** opens a native
+catalog for engines that implement those objects. Redis provides **New Key** and
+**Design Key** in its key workbench.
 
-- Collection creation/editing tabs: properties, validation, indexes,
-  command preview. Creation supports ordinary collection options, default
-  collation locale and capped settings where the server permits.
-- Native JSON/EJSON validator with strict/moderate/off and error/warn.
-  Existing ordinary collection options and indexes load from server;
-  UUID-derived identity and schema revision are rechecked before collMod.
-  No server-side JavaScript validators. Existing documents are not rewritten.
-- Visual index fields/directions, unique/sparse/hidden, TTL and partial
-  filter options reuse guarded native index operations. Create the
-  collection first, then manage indexes. Index changes are individually
-  confirmed and immediately applied; validator changes are saved separately.
-  _id index removal is prohibited. Special capped/time-series/clustered/
-  encrypted collections are inspection-only in the editor.
+## Shared write and refresh behavior
 
-### Redis
+Sessions start read-only. Enabling writes and each actual mutation use the
+existing main-process confirmation. Schema and program changes re-read their
+native metadata before applying a typed operation. The displayed SQL preview is
+not accepted as an independently executable renderer command.
 
-- Key designer creates String, Hash, List, Set, ZSet and Stream with
-  native initial values/member rows and explicit TTL. Fixed Lua checks
-  destination absence and creates native data; no overwriting existing keys.
-- Existing Key designer loads type, TTL, value and paged members. Key rename
-  uses RENAMENX; optional TTL change preserves existing expiry by default.
-  Cluster rename is same-slot only. String editing uses existing value CAS.
-- Visual member add/edit/delete where native semantics permit. Fixed Lua
-  checks type and original hash/list/zset member value or existence and
-  prevents resurrecting an expired key. No-clobber add for hash/zset/set.
-  Large/truncated or ambiguous UTF-8 previews cannot target existing member
-  edits. Stream entries can be appended or deleted, not updated; list
-  supports append and indexed value update, not arbitrary delete-by-index.
-- Member writes have separate confirmation and immediate commit. A Redis
-  script is atomic with respect to other commands, but a later TTL ACL
-  error does not roll back an earlier create/rename: report partial write.
-  Native command console remains available for advanced supported operations.
+Table ALTER changes are staged and can be inspected or removed before Save.
+Server engines compile the supported clauses into native ALTER statements;
+SQLite applies its supported changes in a transaction. MySQL/MariaDB and
+ClickHouse DDL do not inherit SQLite rollback guarantees. External concurrent
+administrative DDL is not globally locked on independent servers. MySQL's
+complete SHOW CREATE snapshot includes its auto-increment counter, so concurrent
+inserts may conservatively invalidate a pending edit.
 
-## Current boundaries / follow-up
+Entering structural editing is blocked when affected object tabs have unsaved
+record changes. A successful structural change refreshes affected clean object
+tabs, retaining unrelated query tabs and connection state. MongoDB index writes
+and Redis member/value writes commit individually, independently of their
+collection/key property forms.
 
-This is not a claim of full Navicat parity. SQLite uses native add/rename/drop
-column operations; automatic table rebuild for type/primary-key changes,
-advanced foreign-key/constraint changes and preserving all dependent views/
-triggers still need a dedicated migration implementation. MySQL-family
-primary-key changes on existing tables, full expression/check and trigger
-design, exotic data types, column reordering and advanced engine-specific
-DDL are still follow-up work. ClickHouse protects existing key expressions
-and complex defaults/codecs; partition/sorting-key redesign and mutation
-tracking beyond the current native ALTER confirmation need additional work.
-MongoDB advanced collMod options and visual JSON schema construction
-beyond the editable native validator, and Redis binary/member advanced
-editing are follow-up. Unsupported objects show original metadata rather
-than fake writable controls.
+## Batches 1–2: the retained foundation
 
-## Local acceptance
+The first two batches provide creation and editing across all six engines,
+ordered primary-key editing, ordinary index and foreign-key editors, named CHECK
+constraints, MySQL-family field positioning, and ClickHouse CHECK/table-comment
+changes. They also provide collection identity/schema checks and Redis
+no-overwrite creation and rename.
 
-Disposable native MySQL 8.0.46 and MariaDB 10.11.14 created tables with
-foreign keys/indexes, retained data and defaults across guarded ALTER
-and rejected stale revisions. SQLite file-backed create/index/FK and
-transactional incremental ALTER passed. ClickHouse 25.8.33.6 created a
-MergeTree with partition/sorting key and skipping index, altered fields/
-indexes and retained data. MongoDB 8.0.12 validated document rules, rejected
-a stale collection snapshot and applied collMod without rewriting documents.
-Redis 7.0.15 created all six native types with TTL, rejected duplicate keys,
-prevented rename overwrite, preserved content on rename, and rejected
-stale hash member updates. Only isolated loopback test databases and
-temporary files were used.
+### SQLite transaction rebuild
 
-Three new UI scenarios passed: staged table change and SQL preview, MongoDB
-validator/command preview, Redis native initial members and TTL. The four
-relevant previous administration/color UI cases also passed (Redis scenario
-initially exposed a missing accessible select label, which was corrected).
-216 unit tests passed with zero failures and 11 local environment-gated
-integration skips; application/fixture typechecks and production build
-passed. New seven-job native object-design CI covers six engine images
-(MySQL 8.0/8.4, MariaDB, MongoDB, Redis, ClickHouse) and SQLite. Existing
-M11/M12/M13/administration gates remain enabled for the feature branch.
-Remote and packaged acceptance are still required before release.
+For a supported existing SQLite table, type/default/nullability changes, field
+order, primary keys, named CHECK and foreign-key additions/removals, and STRICT
+changes use a dedicated rebuild. It retains unmodified native column/table
+clauses, index definitions, owned triggers, and the auto-increment sequence.
+Inside `BEGIN IMMEDIATE`, it creates a replacement, copies records, verifies
+retained values and storage classes, row counts and rowid identity, restores
+objects, checks foreign-key integrity, then commits. A failed check rolls back
+the transaction. Foreign-key enforcement remains enabled and `schema_version`
+is included in stale-schema detection. There is no overall row-count ceiling.
 
-## Advanced relational designer — batch 2
+This rebuild is deliberately limited to ordinary, completely readable table
+shapes. Inbound/self-referencing foreign keys, dependent views or external
+triggers, generated/hidden columns, unsafe native grammar, special primary-key
+semantics and changing a WITHOUT ROWID primary key remain protected. Rebuild
+operations and rename/drop-column operations must be saved separately. Values
+that would be coerced to different bytes, storage classes or rowids are rejected.
+Creating a view/trigger through batch 4 does not relax these table-rebuild guards.
 
-The first six-engine candidate c990ff1 passed all 47 PR acceptance jobs:
-seven native object-design, six administration, fifteen M11 compatibility/
-upgrade, seven M12, seven M13, four integrated/native and one macOS ad-hoc.
-This batch extends the same independent feature; v1.2.1 is unchanged.
+## Batch 3: advanced fields, expressions and constraints
 
-- MySQL/MariaDB: ordered primary-key editor, native single ALTER for
-  dropping/adding the selected key, field positioning FIRST/AFTER from
-  validated original native declarations, supported auto-increment
-  edits, named CHECK creation/removal and creation-time CHECK settings.
-  Primary key fields must be non-null; existing auto-increment must retain
-  a valid leading primary key or be explicitly disabled before changing
-  the key. CHECK support is server-version checked (MySQL >=8.0.16,
-  MariaDB >=10.2.1). Unsupported original declarations remain protected.
-- SQLite: type/default/nullability edits of representable columns,
-  column ordering, ordered primary-key selection, named CHECK and
-  foreign-key addition/removal, and STRICT toggle. A rebuild uses the
-  original native table definition's complete unmodified column and
-  table clauses, index SQL and owned trigger SQL. Inside BEGIN IMMEDIATE,
-  create a uniquely scoped replacement, copy retained records using
-  native SQLite, validate exact row counts, storage classes, values and
-  rowid identity before swapping, restore indexes/triggers and preserve
-  the auto-increment sequence, and check foreign-key integrity before
-  commit. No writable_schema or disabled foreign-key enforcement. Failure
-  rolls back the entire transaction; schema_version adds stale-schema
-  detection. No overall row-count ceiling is introduced.
-- Rebuild scope: ordinary fully readable tables, including existing
-  outgoing foreign keys, table-owned triggers, partial/expression indexes
-  and CHECK clauses. Inbound/self-referencing foreign keys, dependent
-  views or external triggers, hidden/generated columns, unsafe grammar,
-  special primary-key semantics and changing WITHOUT ROWID primary keys
-  remain guarded. Rebuild and rename/drop column operations must be
-  saved separately. Type conversions that would change original storage
-  class/value or rowid are refused rather than silently coercing data.
-  Unchanged complex inline declarations can be retained verbatim; only
-  supported simple fields are directly editable. Original table options
-  STRICT/WITHOUT ROWID are preserved unless STRICT is explicitly changed.
-- ClickHouse: native CHECK creation/drop and table comment editing
-  (comment supported from 23.9), actual named constraint metadata.
-  CHECK applies to future inserts, not automatic validation of old rows.
-  Existing sorting/partition key redesign remains out of scope.
-- Common UI: ordered Primary key tab, field-position chooser, structured
-  named CHECK editor and staged actual SQL preview; SQLite capability
-  diagnostics and ClickHouse CHECK semantics displayed explicitly.
-  English, Simplified and Traditional Chinese labels are complete for
-  the added features, with existing language fallback retained.
+The column editor exposes a dedicated advanced-properties panel. Supported
+MySQL/MariaDB fields include ENUM/SET choices, column character set/collation,
+`ON UPDATE CURRENT_TIMESTAMP`, fractional timestamp precision, expression
+defaults, and VIRTUAL/STORED generated expressions. Structured CHECK constraints
+can use either the simple comparison controls or a supported scalar expression.
+SQLite creation supports expression defaults and native generated columns where
+its DDL permits them; an existing complex/generated table is not silently
+rewritten to fit the form.
 
-References: [SQLite generalized ALTER TABLE](https://www.sqlite.org/lang_altertable.html),
-[MySQL CHECK constraints](https://dev.mysql.com/doc/refman/8.0/en/create-table-check-constraints.html),
-[ClickHouse ALTER CONSTRAINT](https://clickhouse.com/docs/reference/statements/alter/constraint),
-[ClickHouse MODIFY COMMENT](https://clickhouse.com/docs/reference/statements/alter/comment).
+Expressions are parsed and regenerated from a limited scalar grammar: literals,
+quoted identifiers, arithmetic/comparisons, Boolean combinations, CASE,
+IN/BETWEEN/LIKE, supported intervals and an engine-specific function list.
+Subqueries, statement clauses, comments, parameters and unregistered functions
+are rejected. Use single quotes for text and the engine's identifier quotes for
+field names. The native SQL workspace remains the route for unsupported SQL;
+this is not an unrestricted SQL parser.
 
-### Batch 2 acceptance
+Existing MySQL-family columns are made editable only when their complete native
+column declaration can be represented. Recognized charset, collation, comment,
+UNSIGNED, generated expression, expression/default value and ON UPDATE clauses
+are retained. Unknown attributes keep the original declaration visible and the
+column protected. Foreign-key columns remain protected from this general-purpose
+column rewrite. Existing integer display widths are normalized by the designer;
+ZEROFILL and other unrepresented forms remain protected.
 
-Real MySQL 8.0.46 and MariaDB 10.11.14: composite key change, native
-column ordering retaining the original declaration, CHECK enforcement
-and removal, existing rows/defaults/foreign key retained. ClickHouse
-25.8.33.6: CHECK enforcement on new insert and removal, comment change.
-SQLite original and advanced fixtures passed on Node 22.23.5 and Node
-24: exact signed 64-bit and binary values, owned trigger behavior,
-partial index, original and new CHECK/foreign keys, STRICT, ordered
-composite primary key, rowid, deleted high sequence retained, stale
-schema rejection and transaction rollback on constraint/data-conversion
-failure. The new fixture runs in the existing seven-job object-designer
-CI matrix. Application and fixture TypeScript checks and production
-build passed; 217 unit tests passed, zero failed, 11 local environment
-skips. Both staged-edit UI scenarios passed after fixing explicit
-accessible labels; initial Chromium target crashes were environmental
-and recovered after removing the ignored previous linux-unpacked output.
+Server guards apply to expression defaults and generated columns. MySQL
+expression defaults require 8.0.13+, generated columns 5.7.6+, and enforced CHECK
+constraints 8.0.16+. MariaDB's corresponding designer guards require 10.2.1+.
+A server still decides whether a particular supported expression is legal in a
+default, generation or CHECK context. A generated field cannot simultaneously
+be configured as an auto-increment/key field or given a separate default.
 
-This batch does not change MongoDB or Redis behavior. Their first-batch
-native create/edit CI passed; advanced visual JSON Schema, binary editing,
-full member management, trigger design, complex SQLite dependent-object
-rebuild, and ClickHouse key/partition redesign remain follow-up. Do not
-claim full Navicat parity or release until exact-head remote CI passes.
+## Batch 4: views, triggers, functions and procedures
+
+The native program designer combines a paged object catalog, creation
+properties, a Monaco SQL-body editor, generated SQL preview and original DDL.
+It creates, loads and deletes supported objects, and changes the **body** of an
+existing object while preserving its native header. Existing parameters, return
+type, definer, security mode and other protected attributes are not replaced by
+fresh form defaults. Native definitions outside the supported header/body
+grammar remain available for inspection rather than partial rewriting.
+
+- **MySQL/MariaDB:** view column names, ALGORITHM, SQL SECURITY and CHECK OPTION;
+  trigger target/timing/event; function/procedure parameter names, types and
+  directions, return type, deterministic/data-access/security characteristics and
+  comment. Bodies accept the supported single statement or BEGIN/END form;
+  client DELIMITER directives and executable comments are rejected.
+- **SQLite:** views and triggers, including supported INSTEAD OF and WHEN
+  definitions. View/trigger replacement happens in a transaction. View-owned
+  triggers are restored; dependent objects require the original view column
+  names/order to remain stable, and view definitions are checked before commit.
+  A view with dependent external views/triggers cannot simply be dropped through
+  this designer.
+- **ClickHouse:** ordinary views and SQL Lambda functions. Function names are
+  server-wide, which the catalog and form display explicitly. Materialized,
+  Live/Window views and non-SQL functions are not exposed as ordinary editable
+  objects.
+
+A native snapshot is re-read before save/delete. For MySQL/MariaDB, the
+implementation also preserves the relevant creation SQL mode/collation and
+trigger ordering. MySQL routine replacement requires readable native routine
+grants so they can be preserved; if that evidence is unavailable, editing is
+blocked. A different connection character set or changed database collation can
+also prevent safe replacement.
+
+Changing a MySQL trigger/routine can require DROP followed by CREATE; MariaDB
+uses its native replacement semantics. The UI explicitly acknowledges this
+replacement path. If creation fails, DB EX attempts to retain or restore the
+original definition and grants and reports the result. This is not an atomic
+server transaction: temporary absence and incomplete restoration remain possible
+and are reported as such. SQLite replacement instead rolls back on failure.
+Saving a definition does not automatically invoke the function or procedure;
+subsequent SQL and DML retain the database's normal object/trigger semantics.
+
+## Batch 5: MongoDB visual JSON Schema
+
+Collection validation now has a visual field tree and a raw JSON/EJSON view.
+The editor locates `$jsonSchema` at the root or inside supported `$and`, `$or`
+and `$nor` query-validator branches, letting the user select the subtree to edit.
+Nested object properties, array items and tuple-item schemas remain navigable.
+
+Controls support field creation/rename/removal, required fields, BSON types,
+title/description, enums, numeric bounds and multiples, string length/pattern,
+array length/uniqueness, property counts and additional-properties behavior.
+Field changes are applied explicitly to the local validator draft; collection
+Save remains disabled while a field edit is pending.
+
+Only selected keywords are patched. Surrounding query conditions, unknown
+schema keywords and untouched canonical EJSON values remain intact, including
+exact long/decimal values that are not representable by ordinary JavaScript
+numbers. Duplicate JSON keys, unsafe numeric conversions and other forms that
+cannot round-trip through the visual controls are rejected rather than
+normalized silently. Raw JSON/EJSON remains available for those definitions.
+Renaming a field updates its properties/required entries; it does not infer or
+rewrite semantic references inside unrelated raw query/expression clauses.
+
+Collection identity and revision are checked again before `collMod`. Changes
+apply validation rules to the server's future-write behavior and do not rewrite
+existing documents. Server-side JavaScript validators remain disallowed.
+Special existing capped/time-series/clustered/encrypted collections retain their
+inspection-only boundary. Index operations remain independently confirmed;
+removing the `_id` index is prohibited.
+
+## Batch 6: Redis binary values and advanced members
+
+UTF-8, Hex and Base64 modes preserve exact bytes, including NUL and invalid UTF-8.
+All six native types can be created with binary values; Hash and Stream field
+names can also carry binary bytes. Switching encoding transcodes the same bytes
+and refuses lossy UTF-8 decoding. The key name itself still uses the existing
+UTF-8 key navigation rules; arbitrary binary Key names are not newly supported.
+
+- **String:** complete values use byte-for-byte compare-and-set. Larger values
+  are read in 64 KiB pages with previous/next navigation. Editing a page checks
+  the observed total length and exact page bytes, keeps that page's byte count,
+  and preserves all other bytes and the existing TTL. The page size is not a
+  maximum size for the stored String.
+- **List:** append/prepend, indexed update, insertion before/after a selected
+  item, and indexed deletion. Length and original-value checks prevent stale
+  operations; a temporary unique marker inside the atomic script distinguishes
+  duplicate members. Relevant command permissions are checked before the
+  multi-command change where Redis supports the ACL check API.
+- **Hash/Set/ZSet:** add/update/delete with exact original byte/value/score
+  checks, and member/field rename that refuses to overwrite an existing target.
+- **Stream:** append multiple field/value pairs and delete an exact observed
+  entry. Deletion checks the ID and original fields; entries are not edited in
+  place.
+
+Hash/Set/ZSet pages support MATCH filtering. Oversized or incomplete member
+previews remain non-writable. Reads retain per-page and transport budgets, and
+SCAN remains a cursor scan rather than a consistent snapshot. List insert/delete
+may perform native linear work on the selected list; no complete list is copied
+to the renderer for those operations.
+
+The fixed Lua scripts compare type/original bytes in the same atomic operation
+and do not revive an expired key during editing. Creation and RENAMENX still
+refuse to overwrite; Cluster rename remains same-slot only. A Redis script does
+not promise transaction rollback after every possible runtime failure. Partial
+creation/rename or TTL failures are reported for inspection. The ordinary
+command console retains its existing allowlist; the designer does not expose
+arbitrary user Lua.
+
+## Batch 7: ClickHouse structure and engine options
+
+Creation supports **MergeTree**, **ReplacingMergeTree**, **SummingMergeTree**,
+**AggregatingMergeTree**, **CollapsingMergeTree**, and
+**VersionedCollapsingMergeTree**. Applicable engine arguments are structured:
+version/deleted columns, Int8 sign column, and selected summing columns. The
+server validates the final engine/type combination. This is not a generic
+external-engine configuration editor.
+
+The field editor supports registered scalar types and Array, Map, Tuple,
+LowCardinality/Nullable combinations; supported Decimal/DateTime64/FixedString
+parameters; expression DEFAULT, MATERIALIZED and ALIAS columns; and registered
+compression codecs such as Delta, DoubleDelta, Gorilla, T64, ZSTD and LZ4.
+Existing default kind/expression, codec and comment are recovered from native
+metadata. Unsupported type grammar or additional column attributes keep a
+column protected rather than erasing its native definition. AggregateFunction/
+SimpleAggregateFunction state types, named Tuple fields and explicit timezone
+type parameters are not included in the current structured type grammar.
+
+Creation exposes sorting, partition, primary and sampling expressions, TTL and
+selected MergeTree settings. On supported existing tables, staged changes can
+modify ORDER BY, add/change/remove TTL and change the registered settings.
+Changing an existing sorting expression is still subject to native MergeTree
+restrictions; the designer does not silently rebuild data to make it succeed.
+An existing table's partition key, engine and primary-key design cannot be
+arbitrarily replaced in place.
+
+MATERIALIZE COLUMN and MATERIALIZE INDEX are separate, explicitly confirmed
+operations. They cannot be combined with unrelated staged changes. The
+structure-task tab reads `system.mutations`, including server completion/error
+information. Structural mutation commands request the server's synchronous
+mutation setting; a timeout/disconnection is not proof that background work was
+cancelled. Check the native task state before retrying.
+
+CHECK constraints apply to future inserted rows rather than automatically
+validating existing rows. Table comment editing uses its existing server-version
+guard. Replicated/Distributed and arbitrary external engines, executable UDFs,
+advanced projection grammar and automatic partition/engine migration are outside
+this designer's current structured scope.
+
+## Batch 8: a common desktop designer UI
+
+Table creation/alteration, collection, Key and program designers share the same
+desktop surface, theme variables and panel hierarchy. The dialogs can be resized
+and maximized/restored. Headers/tabs/footer remain distinct, field grids have
+sticky headers, and source/preview text remains selectable while UI labels and
+titles do not.
+
+Keyboard handling keeps focus inside an open designer and restores the prior
+focus on close. Tabs support Left/Right and Home/End navigation, with ARIA tab
+selection; Ctrl/Cmd+Enter invokes an enabled primary footer action. Focus rings,
+accessible form labels and narrow-window layouts use the same visual treatment.
+Unsaved local drafts are checked before the relevant close/reload/page-switch
+operations; saving still uses the native write-confirmation flow.
+
+New labels have English, Simplified Chinese and Traditional Chinese resources.
+Other application locales retain their existing translations and the normal
+English fallback for newly added messages; this is not a claim that every new
+string has been translated into every supported language.
+
+## Acceptance and evidence
+
+### Historical accepted candidates
+
+- Batch 1 (`c990ff1`): six-engine native object creation/editing, targeted UI
+  scenarios and **47/47 PR jobs** passed. The local record included 216 unit
+  passes, zero failures and 11 environment-gated skips, application/fixture
+  typechecks and the production build. Its native fixtures used MySQL 8.0.46,
+  MariaDB 10.11.14, ClickHouse 25.8.33.6, MongoDB 8.0.12, Redis 7.0.15 and
+  file-backed SQLite. Three new designer UI scenarios and four existing
+  administration/color scenarios passed.
+- Batch 2 (`2036ef8`): **47/47 PR jobs** subsequently passed on that exact head.
+  Its recorded local validation included 217 unit passes, zero failures and 11
+  environment-gated skips; SQLite rebuild fixtures on Node 22.23.5 and 24;
+  native MySQL 8.0.46/MariaDB 10.11.14 primary keys, field order and CHECK;
+  ClickHouse 25.8.33.6 CHECK/comment changes; and both focused staged-edit UI
+  scenarios. These results validate the old head, not subsequent batches.
+
+### Current implementation and required acceptance
+
+The current branch adds focused unit/UI coverage and disposable native fixtures:
+
+| Fixture | Covered implementation |
+| --- | --- |
+| `scripts/test-object-design.ts` | Original six-engine create/edit and conflict checks |
+| `scripts/test-object-design-rebuild.ts` | SQLite rebuild preservation, constraints and rollback |
+| `scripts/test-object-design-advanced.ts` | Advanced fields/defaults/generated/CHECK and applicable engine options |
+| `scripts/test-object-design-program.ts` | Native view/trigger/routine lifecycle, context and replacement behavior |
+| `scripts/test-object-design-mongo-schema.ts` | Visual schema rules applied through native MongoDB collection operations |
+| `scripts/test-redis-advanced.ts` | Six native binary types, range CAS/TTL, advanced members, stale snapshots and ACL failures |
+
+The 2026-12-01 local checkpoint recorded **238 unit passes**, zero failures and
+11 environment-gated skips, plus successful application/fixture typechecks and
+the production build. Disposable SQLite, ClickHouse, MariaDB and MySQL advanced
+fixtures passed. Program fixtures passed on SQLite, MySQL 8.0.46, MariaDB 11.8.9
+and ClickHouse 25.8.33.6, including native routine-grant preservation and failed
+replacement recovery where applicable. All 97 UI scenarios have passing
+results: the full run passed 94, and the three interrupted by live source HMR
+passed when rerun after source edits stopped. The final production build and
+application/fixture typechecks passed. These are local development results,
+not final-commit remote acceptance. MongoDB's new native schema fixture and
+MySQL 8.4 require the isolated CI matrix; local MongoDB startup was blocked by
+the execution environment.
+
+On 2026-12-01, the Redis advanced fixture passed against a disposable loopback
+Redis 7.4.1 built from the official tag. It included denied LREM/HDEL checks that
+left no temporary list marker or renamed Hash field. The existing Redis
+integration/policy suite plus the new byte tests passed **21/21**, with zero
+failures or skips. The process was shut down after validation and only random
+fixture keys/accounts were used.
+
+The object-design workflow retains the MySQL 8.0/8.4, MariaDB, MongoDB, Redis and
+ClickHouse matrix plus SQLite, and dispatches the applicable advanced/program/
+schema/binary fixtures. Existing administration, M11, M12, M13 and packaged-app
+gates remain part of the wider acceptance process. Added fixtures or successful
+local checks are not a claim that new remote or packaged checks have completed.
+Before merge/release, verify typechecks, unit/UI/native fixtures and all required
+remote/package checks on the **final current commit**. Publication and installer
+verification remain separate release steps.
+
+## Implementation references
+
+- [Typed table design](../src/shared/object-design.ts), [scalar expressions](../src/shared/design-expression.ts), [native MySQL column recovery](../src/shared/mysql-column-design.ts)
+- [Program definitions](../src/shared/program-design.ts) and [native program operations](../src/main/operations/program-design.ts)
+- [MongoDB schema patching](../src/shared/mongo-schema.ts), [Redis byte transport](../src/shared/redis-binary.ts), [ClickHouse options](../src/shared/clickhouse-design.ts)
+- [SQLite generalized ALTER TABLE](https://www.sqlite.org/lang_altertable.html), [MySQL CHECK constraints](https://dev.mysql.com/doc/refman/8.0/en/create-table-check-constraints.html)
+- [ClickHouse ALTER CONSTRAINT](https://clickhouse.com/docs/reference/statements/alter/constraint), [ClickHouse MODIFY COMMENT](https://clickhouse.com/docs/reference/statements/alter/comment)
+- [Redis scripting semantics](https://redis.io/docs/latest/develop/programmability/eval-intro/), [ioredis binary commands](https://github.com/redis/ioredis)

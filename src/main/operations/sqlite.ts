@@ -1,3 +1,4 @@
+import {executeSqliteProgram} from './program-design'
 import {sqliteRebuildInfo,compileSqliteRebuild,needsSqliteRebuild} from '../../shared/sqlite-rebuild'
 import {createDesignStatements,designError,type ExistingColumn,type ExistingConstraint} from '../../shared/object-design'
 import {sealDesign,verifyDesign} from './design-snapshot'
@@ -188,10 +189,11 @@ export class SqliteOperations {
   execute(op:MysqlOperation,ctx:OperationContext):OperationResult{
     checkAborted(ctx.signal)
     const policy=op.action==='mysql.query'?inspectSqliteSql(op.sql):undefined
-    const writing=policy?.mode==='write'||['mysql.alterTable','mysql.createTable','mysql.begin','mysql.commit','mysql.insert','mysql.update','mysql.updateBatch','mysql.delete','mysql.import'].includes(op.action)
+    const writing=policy?.mode==='write'||['program.save','program.drop','mysql.alterTable','mysql.createTable','mysql.begin','mysql.commit','mysql.insert','mysql.update','mysql.updateBatch','mysql.delete','mysql.import'].includes(op.action)
     if(writing){requireWrite(ctx);this.writable();this.db.exec('PRAGMA query_only=OFF')}
     try{
       switch(op.action){
+        case 'program.list':case 'program.load':case 'program.save':case 'program.drop':return executeSqliteProgram(this.db,op,ctx,this.transaction)
         case 'mysql.tableDesign':return {...emptyResult(''),tableDesign:this.tableDesign(op.database,op.entity)}
         case 'mysql.alterTable':{
           if(this.transaction)throw Error('TRANSACTION_ACTIVE: 当前已有未完成事务')

@@ -395,22 +395,40 @@ M14 automation is being developed independently and is not included.
 
 ### Native object designer refinement (independent feature)
 
-Tab-based visual create/edit workflows for all six supported database
-engines, following Navicat-style object-designer organization while keeping
-DB EX native data models. See [scope and acceptance](OBJECT_DESIGN.md).
-Initial six-engine local acceptance and targeted UI tests passed.
-Advanced constraint/trigger designers, full SQLite table rebuild and
-specialized engine options remain explicit follow-up. Keep separate from
-v1.2.1 publication and M14 automation until exact-candidate CI passes.
+Tab-based visual create/edit workflows cover all six supported database
+engines, retaining DB EX's native models, appearance and write confirmations.
+This independent branch retains package version 1.2.1; existing releases and
+M14 automation are separate. See [scope and acceptance](OBJECT_DESIGN.md).
+The implementation does not claim full Navicat feature parity.
 
-#### Advanced object designer batch 2
+#### Batches 1–2: accepted foundation
 
-Added ordered primary-key and native field positioning (MySQL/MariaDB),
-structured CHECK creation/drop, guarded SQLite transactional rebuild
-with exact values/rowid, preserved indexes, owned triggers, sequence
-and constraints, SQLite STRICT and foreign-key editing, and native
-ClickHouse CHECK/table comment changes. Prior six-engine candidate
-passed all 47 CI jobs; new local native/UI checks passed. See
-[advanced scope and limits](OBJECT_DESIGN.md). Complex dependent-object
-migration and remaining MongoDB/Redis/ClickHouse/trigger enhancements
-are explicit follow-up; this remains a separate draft feature branch.
+Creation and staged editing across all six engines, ordered primary keys and
+native field positioning (MySQL/MariaDB), CHECK constraints, guarded SQLite
+transactional rebuild/STRICT/foreign keys, and ClickHouse CHECK/table comments.
+The SQLite rebuild preserves supported native clauses, values/storage classes,
+rowids, indexes, owned triggers, sequences and constraints, and rolls back on
+failed verification. Complex dependencies and unrepresentable tables remain
+protected rather than being rebuilt automatically.
+
+Historical candidate `c990ff1` and batch-2 head `2036ef8` each passed all 47 PR
+jobs. Those exact-commit results do not validate the later batches below.
+
+#### Batches 3–8: implementation in the current candidate
+
+| Batch | Implemented scope | Retained boundary |
+| --- | --- | --- |
+| 3 — advanced fields and constraints | MySQL/MariaDB ENUM/SET, charset/collation, ON UPDATE, expression defaults and generated fields; supported SQLite defaults/generated creation; scalar-expression CHECK editor; native column round-trip recovery | Version/context checks apply. Unknown attributes and unsupported native definitions stay protected; the expression grammar is intentionally finite. |
+| 4 — views and program objects | Native catalog, create/inspect/body-edit/delete for MySQL/MariaDB views/triggers/functions/procedures, SQLite views/triggers and ClickHouse ordinary views/SQL functions | Existing headers/context are retained. MySQL replacement is nontransactional, routine grants must be readable, and dependent SQLite objects have preservation checks. No stored-program invocation is added. |
+| 5 — MongoDB visual schema | Nested JSON Schema tree, BSON types/required fields/rules, raw EJSON, selected-keyword AST patching and collection revision checks | Unknown rules and exact untouched BSON values remain intact. Visual edits reject lossy conversions; existing documents and unrelated semantic field references are not rewritten. |
+| 6 — Redis binary and advanced members | UTF-8/Hex/Base64 byte editing, 64 KiB String page CAS, list positioning/deletion, no-clobber Hash/Set/ZSet rename and multi-field Stream operations | Key names retain UTF-8 navigation; incomplete member previews cannot be edited; Cluster rename remains same-slot and SCAN is not a snapshot. |
+| 7 — ClickHouse engine/options | Six MergeTree-family creation engines, structured arguments, compound types, DEFAULT/MATERIALIZED/ALIAS/codecs, keys/TTL/selected settings, separate materialization and native mutation status | Server ALTER restrictions remain; no arbitrary external-engine designer or automatic existing engine/partition migration. |
+| 8 — common designer UI | Shared resizable/maximizable panels, theme/spacing, selectable data, keyboard focus/tab navigation, accessible labels and unsaved-draft guards | Existing per-engine write/refresh semantics remain; new messages have English/Chinese resources with ordinary fallback for other locales. |
+
+Focused unit/UI coverage and disposable native fixtures accompany these
+changes. Redis 7.4.1 advanced native acceptance and the combined 21-test Redis
+suite passed locally on 2026-12-01. The object-design matrix dispatches the new
+advanced/program/schema/binary fixtures. New remote, packaged-app and release
+results are **not yet recorded here**: all required checks must pass on the final
+current commit before merge/publication. See the detailed evidence and actual
+remaining boundaries in [OBJECT_DESIGN.md](OBJECT_DESIGN.md).

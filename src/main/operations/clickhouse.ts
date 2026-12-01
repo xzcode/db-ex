@@ -1,5 +1,7 @@
+import {executeServerProgram} from './program-design'
+import {clickHouseColumnDraft,clickHouseEngines} from '../../shared/clickhouse-design'
 import {createDesignStatements,editableColumn,designError,type ExistingColumn} from '../../shared/object-design'
-import {sealDesign,verifyDesign,nativeCheckMetadata} from './design-snapshot'
+import {sealDesign,verifyDesign,nativeCheckMetadata,nativeDefinitionParts} from './design-snapshot'
 import type { ClickHouseClient } from '@clickhouse/client'
 import type { ClickHouseSettings } from '@clickhouse/client'
 import {randomUUID} from 'node:crypto'
@@ -133,17 +135,23 @@ export class ClickHouseOperations{
   if(fields.truncated||indexes.truncated)throw designError('无法完整读取对象结构')
   const columns:ExistingColumn[]=fields.rows.map(r=>{
    const key=['is_in_primary_key','is_in_sorting_key','is_in_partition_key','is_in_sampling_key'].some(k=>r[k]==='1')
-   const expression=r.default_expression||'',literal=/^'(?:[^'\\]|'')*'$/.test(expression)?expression.slice(1,-1).replaceAll("''","'"):/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(expression)||/^now\(\)$/i.test(expression)?expression:undefined
-   const simpleDefault=r.default_kind==='DEFAULT'&&(literal!==undefined||expression==='NULL')
-   const c:ExistingColumn={name:r.name!,type:r.type!,nullable:r.type!.startsWith('Nullable('),key,defaultExpression:expression||undefined,extra:r.default_kind||'',comment:r.comment||'',protected:key||!!r.default_kind&&!simpleDefault||!!r.compression_codec}
-   if(!c.protected){c.draft=editableColumn('clickhouse',c,literal);if(c.draft&&expression==='NULL')c.draft.defaultMode='null'}
+   const expression=r.default_expression||''
+   const c:ExistingColumn={name:r.name!,type:r.type!,nullable:r.type!.startsWith('Nullable(')||r.type!.startsWith('LowCardinality(Nullable('),key,defaultExpression:expression||undefined,extra:r.default_kind||'',comment:r.comment||'',protected:key}
+   const native=nativeDefinitionParts(info.create_table_query!).find(p=>p.startsWith('`'+r.name!.replaceAll('`','``')+'` ')||p.startsWith(r.name+' '))
+   if(!key&&!/\b(?:TTL|SETTINGS|STATISTICS|COLLATE)\b/.test(native||''))c.draft=clickHouseColumnDraft({name:c.name,type:c.type,key,defaultKind:r.default_kind||'',expression,codec:r.compression_codec||'',comment:c.comment||''})
+   c.protected=key||!c.draft;c.nativeDefinition=native
    return c
   })
   const version=(await this.select('SELECT version() AS version',{},context,1)).rows[0]?.version||''
   const v=/^(\d+)\.(\d+)/.exec(version),commentSupported=!!v&&(Number(v[1])>23||Number(v[1])===23&&Number(v[2])>=9)
-  return sealDesign({kind:'clickhouse',database,entity,engine:info.engine!,definition:info.create_table_query!,columns,indexes:indexes.rows.map(r=>({name:r.name!,definition:r.type+' ('+r.expr+') GRANULARITY '+r.granularity,droppable:true,columns:columns.filter(c=>r.expr===c.name).map(c=>c.name)})),constraints:nativeCheckMetadata(info.create_table_query!),options:{commentSupported:String(commentSupported),sortingKey:info.sorting_key||'',partitionKey:info.partition_key||'',primaryKey:info.primary_key||'',samplingKey:info.sampling_key||'',comment:info.comment||''},writable:['MergeTree','ReplacingMergeTree'].includes(info.engine!)&&!['system','information_schema'].includes(database.toLowerCase())})
+  return sealDesign({kind:'clickhouse',database,entity,engine:info.engine!,definition:info.create_table_query!,columns,indexes:indexes.rows.map(r=>({name:r.name!,definition:r.type+' ('+r.expr+') GRANULARITY '+r.granularity,droppable:true,columns:columns.filter(c=>r.expr===c.name).map(c=>c.name)})),constraints:nativeCheckMetadata(info.create_table_query!),options:{commentSupported:String(commentSupported),sortingKey:info.sorting_key||'',partitionKey:info.partition_key||'',primaryKey:info.primary_key||'',samplingKey:info.sampling_key||'',comment:info.comment||''},writable:clickHouseEngines.includes(info.engine!)&&!['system','information_schema'].includes(database.toLowerCase())})
  }
  async execute(op:ClickHouseOperation,context:OperationContext):Promise<OperationResult>{
+  if(op.action==='program.list'||op.action==='program.load'||op.action==='program.save'||op.action==='program.drop')return executeServerProgram('clickhouse',op,context,{
+   transactionActive:false,
+   query:async(sql,limit)=>{const result=await this.select(sql,{},context,limit,op.database);if(result.truncated)throw Error('PROGRAM_DESIGN: 对象定义过大，无法完整读取');return result.rawRows||result.rows},
+   command:async(sql)=>{const client=this.clientForDatabase(op.database);try{await client.command({query:sql,query_id:randomUUID(),abort_signal:context.signal,clickhouse_settings:WRITE_SETTINGS})}finally{await client.close().catch(()=>{})}}
+  })
   if(op.action==='clickhouse.tableDesign')return {columns:[],rows:[],tableDesign:await this.tableDesign(op.database,op.entity,context)}
   if(op.action==='clickhouse.alterTable'){
    requireWrite(context);userDatabase(op.database)

@@ -2,10 +2,12 @@ import {compileSqliteRebuild,needsSqliteRebuild,type SqliteRebuildInfo} from './
 import {databaseEncodingClause,validateDatabaseName,type DatabaseEncoding,type DatabaseCreationOptions} from './database-admin'
 import {isMysqlFamily} from './relational-capabilities'
 import {createTableSql,designColumnSql,designIdentifier,designLiteral,integerType,newTableColumn,type TableColumnDraft,type TableDraft,type TableKind} from './table-designer'
+import {compileDesignExpression} from './design-expression'
+import {clickHouseCreateOptions,clickHouseSettings,type ClickHouseDesignOptions} from './clickhouse-design'
 export type IndexDirection='ASC'|'DESC'
 export interface DesignIndex{ name:string;columns:{name:string;direction:IndexDirection}[];unique:boolean;method?:'minmax'|'set'|'bloom_filter';granularity?:number }
 export interface DesignForeignKey{name:string;columns:string[];parent:string;parentColumns:string[];onDelete:'RESTRICT'|'CASCADE'|'SET NULL'|'NO ACTION';onUpdate:'RESTRICT'|'CASCADE'|'SET NULL'|'NO ACTION'}
-export interface DesignCheck{name:string;column:string;operator:'='|'!='|'<'|'<='|'>'|'>='|'IS NULL'|'IS NOT NULL';valueType:'text'|'number';value:string}
+export interface DesignCheck{name:string;column:string;operator:'='|'!='|'<'|'<='|'>'|'>='|'IS NULL'|'IS NOT NULL';valueType:'text'|'number';value:string;expression?:string}
 export interface ExistingColumn{name:string;type:string;nullable:boolean;key:boolean;defaultExpression?:string;extra?:string;comment?:string;draft?:TableColumnDraft;collation?:string;protected?:boolean;nativeDefinition?:string}
 export interface ExistingIndex{name:string;definition:string;primary?:boolean;columns?:string[];droppable:boolean}
 export interface ExistingConstraint{name:string;definition:string;kind:'foreign'|'check'|'trigger'|'other';droppable?:boolean}
@@ -24,6 +26,9 @@ export type TableChange=
  | {kind:'add-check';check:DesignCheck}
  | {kind:'drop-check';name:string}
  | {kind:'sqlite-options';strict:boolean}
+ | {kind:'clickhouse-options';orderExpression?:string;ttlExpression?:string;removeTtl?:boolean;settings?:Record<string,string>}
+ | {kind:'materialize-column';name:string}
+ | {kind:'materialize-index';name:string}
  | {kind:'options';encoding?:DatabaseEncoding;engine?:string;comment?:string}
 export interface ExtendedTableDraft extends TableDraft{indexes?:DesignIndex[];foreignKeys?:DesignForeignKey[];partitionColumns?:string[];checks?:DesignCheck[]}
 export const designError=(message='表结构修改参数无效')=>Error('OBJECT_DESIGN: '+message)
@@ -55,6 +60,7 @@ export function foreignClause(kind:TableKind,foreign:DesignForeignKey,available:
  return 'CONSTRAINT '+q(kind,foreign.name)+' FOREIGN KEY ('+fields.join(', ')+') REFERENCES '+(isMysqlFamily(kind)&&database?q(kind,database)+'.':'')+q(kind,foreign.parent)+' ('+foreign.parentColumns.map(v=>q(kind,v)).join(', ')+') ON DELETE '+foreign.onDelete+' ON UPDATE '+foreign.onUpdate
 }
 export function checkClause(kind:TableKind,check:DesignCheck,available:Set<string>){
+ if(check&&typeof check==='object'&&check.expression!==undefined)return 'CONSTRAINT '+q(kind,check.name)+' CHECK ('+compileDesignExpression(kind,check.expression)+')'
  if(!check||typeof check!=='object'||typeof check.name!=='string'||!available.has(check.column)||!['=','!=','<','<=','>','>=','IS NULL','IS NOT NULL'].includes(check.operator)||!['text','number'].includes(check.valueType)||typeof check.value!=='string')throw designError('CHECK 约束定义无效')
  const lhs=q(kind,check.column)
  let value=''
@@ -69,16 +75,18 @@ export function checkClause(kind:TableKind,check:DesignCheck,available:Set<strin
 /** Compile CREATE plus native secondary objects. MySQL/CH use inline index
  * clauses, SQLite emits CREATE INDEX in the same transaction. */
 export function createDesignStatements(kind:TableKind,db:string,draft:ExtendedTableDraft,metadata?:DatabaseCreationOptions):string[]{
- let sql=createTableSql(kind,db,draft,metadata)
+ let sql=createTableSql(kind,db,kind==='clickhouse'?{...draft,comment:undefined}:draft,metadata)
  const indexes=draft.indexes||[],foreign=draft.foreignKeys||[],checks=draft.checks||[],fields=new Set(draft.columns.map(c=>c.name))
  if(!Array.isArray(indexes)||indexes.length>500||!Array.isArray(foreign)||foreign.length>200||!distinct(indexes.map(i=>i.name))||!Array.isArray(checks)||checks.length>200||!distinct([...foreign,...checks].map(i=>i.name)))throw designError()
  const inline=[...indexes.filter(()=>kind!=='sqlite').map(i=>indexClause(kind,i,fields)),...foreign.map(f=>foreignClause(kind,f,fields,db)),...checks.map(c=>checkClause(kind,c,fields))]
  if(inline.length){const suffix=sql.lastIndexOf('\n)');if(suffix<0)throw designError();sql=sql.slice(0,suffix)+',\n  '+inline.join(',\n  ')+sql.slice(suffix)}
  if(draft.partitionColumns?.length){
-  if(kind!=='clickhouse')throw designError()
+  if(kind!=='clickhouse'||draft.clickhouse?.partitionExpression)throw designError()
   const fieldsSql=verifyFields(kind,draft.partitionColumns,fields)
   sql+=' PARTITION BY ('+fieldsSql.join(', ')+')'
  }
+ if(draft.clickhouse){if(kind!=='clickhouse')throw designError();sql+=clickHouseCreateOptions(draft.clickhouse)}
+ if(kind==='clickhouse'&&draft.comment)sql+=' COMMENT '+designLiteral(draft.comment,2048)
  return [sql,...(kind==='sqlite'?indexes.map(i=>sqliteIndexSql(db,draft.name,i,fields)):[])]
 }
 function sqliteIndexSql(db:string,entity:string,i:DesignIndex,fields:Set<string>){
@@ -125,7 +133,7 @@ export function compileDesignChanges(snapshot:TableDesignSnapshot,changes:unknow
     const c=change.column
     if(!c||fields.has(c.name)||[...fields.keys()].some(n=>n.toLowerCase()===c.name.toLowerCase()))throw designError('字段名称重复')
     if(c.key||c.autoIncrement)throw designError('现有主键和自增属性暂不支持此修改方式')
-    if(kind==='sqlite'&&c.defaultMode==='current-timestamp')throw designError('SQLite 新增字段不支持此默认表达式')
+    if(kind==='sqlite'&&(c.defaultMode==='current-timestamp'||c.defaultMode==='expression'||c.generatedMode==='stored'))throw designError('SQLite 新增字段不支持此默认表达式')
     add('ADD COLUMN '+verifyColumn(kind,db,c));fields.set(c.name,{name:c.name,type:c.type,nullable:c.nullable,key:false,draft:c});touched.add(c.name);break
    }
    case 'rename-column':{
@@ -137,7 +145,7 @@ export function compileDesignChanges(snapshot:TableDesignSnapshot,changes:unknow
     let definition=verifyColumn(kind,db,change.column,existing)
     // Retain an existing explicit collation when a textual column is still
     // textual; never accidentally erase its non-default collation.
-    if(isMysqlFamily(kind)&&existing.collation&&/^(?:CHAR|VARCHAR|TEXT|TINYTEXT|MEDIUMTEXT|LONGTEXT)$/.test(change.column.type)){
+    if(isMysqlFamily(kind)&&existing.collation&&!change.column.collation&&/^(?:CHAR|VARCHAR|TEXT|TINYTEXT|MEDIUMTEXT|LONGTEXT|ENUM|SET)$/.test(change.column.type)){
      if(!/^[A-Za-z0-9_]{1,128}$/.test(existing.collation))throw designError()
      definition+=' COLLATE '+existing.collation
     }
@@ -200,6 +208,22 @@ export function compileDesignChanges(snapshot:TableDesignSnapshot,changes:unknow
     add((kind==='mysql'?'DROP CHECK ':kind==='mariadb'?'DROP CONSTRAINT ':'DROP CONSTRAINT ')+q(kind,change.name));constraints.delete(change.name);break
    }
    case 'sqlite-options':throw designError()
+   case 'clickhouse-options':{
+    if(kind!=='clickhouse'||!/MergeTree$/.test(snapshot.engine))throw designError()
+    if(change.orderExpression!==undefined)add('MODIFY ORDER BY '+compileDesignExpression(kind,change.orderExpression))
+    if(change.removeTtl){if(change.ttlExpression!==undefined)throw designError();add('REMOVE TTL')}
+    if(change.ttlExpression!==undefined)add('MODIFY TTL '+compileDesignExpression(kind,change.ttlExpression))
+    const settings=clickHouseSettings(change.settings);if(settings)add('MODIFY SETTING '+settings)
+    break
+   }
+   case 'materialize-column':{
+    if(kind!=='clickhouse'||!existing||!['DEFAULT','MATERIALIZED'].includes(existing.extra||'')||changes.length!==1)throw designError('物化操作需要单独保存')
+    add('MATERIALIZE COLUMN '+q(kind,change.name));break
+   }
+   case 'materialize-index':{
+    if(kind!=='clickhouse'||!indexes.has(change.name)||changes.length!==1)throw designError('物化操作需要单独保存')
+    add('MATERIALIZE INDEX '+q(kind,change.name));break
+   }
    case 'options':{
     if(kind==='clickhouse'){
      if(change.engine!==undefined||change.encoding!==undefined||change.comment===undefined||snapshot.options.commentSupported!=='true')throw designError('该引擎暂不支持直接修改表选项')

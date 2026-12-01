@@ -62,3 +62,5 @@ jobs:
         run: |
           node --import tsx scripts/test-object-design.ts
           node --import tsx scripts/test-object-design-rebuild.ts
+          node --import tsx scripts/test-object-design-advanced.ts
+          node --import tsx scripts/test-object-design-program.ts

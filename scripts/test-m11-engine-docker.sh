@@ -118,6 +118,15 @@ WRAPPER
 done
 if [[ "${DBEX_OBJECT_DESIGN:-0}" == 1 ]]; then
   TMPDIR="$fixture" DBEX_M11_ENGINE="$kind" DBEX_M11_PORT="$actual" DBEX_M11_PASSWORD="$password" DBEX_M11_TLS_DIR="$fixture/tls" node --import tsx scripts/test-object-design.ts
+  export DBEX_M11_ENGINE="$kind" DBEX_M11_PORT="$actual" DBEX_M11_PASSWORD="$password" DBEX_M11_TLS_DIR="$fixture/tls"
+  if [[ "$kind" == mongodb ]]; then
+    TMPDIR="$fixture" node --import tsx scripts/test-object-design-mongo-schema.ts
+  elif [[ "$kind" == redis ]]; then
+    TMPDIR="$fixture" node --import tsx scripts/test-redis-advanced.ts
+  else
+    TMPDIR="$fixture" node --import tsx scripts/test-object-design-advanced.ts
+    TMPDIR="$fixture" node --import tsx scripts/test-object-design-program.ts
+  fi
   exit 0
 fi
 

@@ -17,6 +17,7 @@
 | ClickHouse | HTTP/HTTPS 适配器、表/视图浏览、精确类型、参数化查询、受控 DDL、批量插入和当前页导出 |
 | Redis | SCAN、String/Hash/List/Set/ZSet/Stream 浏览与编辑、TTL、String CAS 更新、明确选择 Key 的批量删除、受限命令台 |
 | 数据库与对象创建 | MySQL/MariaDB 实际服务器字符集和排序规则；四种表引擎可视化新建表与 DDL 预览；MongoDB 直接新建集合 |
+| 原生对象设计器（开发分支） | 高级字段/默认值/生成列/CHECK、原生视图与程序对象、MongoDB 可视化 JSON Schema、Redis 二进制及高级成员、ClickHouse 六种 MergeTree 引擎与结构选项；统一可调整设计器 |
 | 高级连接 | 直连、SOCKS5、HTTP CONNECT、SSH 密码/私钥/Agent、最多三个前置跳板、逐级指纹、SSH config 安全导入、TLS/mTLS |
 | 拓扑 | MongoDB URI/副本集/原生节点发现；Redis Standalone、Sentinel、Cluster；发现的新节点沿用代理/SSH 路由 |
 | 数据差异比较与增量同步 | 六引擎只读差异比较，显式选择新增/更新/删除，五引擎受保护回写，ClickHouse 审核导出；批量队列、加密配置及任务历史 |
@@ -24,6 +25,12 @@
 | 流式文件导入导出 | MySQL、MariaDB、SQLite 的 CSV/JSONL/XLSX/SQL/Parquet，MongoDB 的 CSV/EJSON/XLSX/Parquet，Redis 原生 Key 存档，ClickHouse CSVWithNames/JSONEachRow/Parquet/Native；字段选择、筛选、进度与取消 |
 | 查询和数据工作区 | 可调整编辑器/结果布局、SQL 脚本与多结果、查询历史、单格和批量暂存编辑、浏览配置、高级参数化条件 |
 | 本地持久化 | 内置 AES-256-GCM 加密连接、查询历史和收藏；不回显已保存密码；完整连接备份导入导出 |
+
+### 原生对象设计器开发进度
+
+`feature/object-design-native` 当前已实现第 1–8 批，包版本仍为 **1.2.1**，与现有发行版本和 M14 自动化分开。除表、集合和 Key 创建/编辑外，当前分支加入 MySQL/MariaDB 高级字段及视图、触发器、函数、过程设计；SQLite 受保护的事务重建及视图/触发器；MongoDB 嵌套 Schema 规则；Redis UTF-8/Hex/Base64 精确字节和分页编辑；ClickHouse 六种 MergeTree 系列引擎、生成列、压缩编码、TTL、设置及物化操作。各设计器共用窗口缩放、主题、键盘导航和未保存修改提示。
+
+未能完整表达的原生定义保持保护；SQLite 复杂依赖重建、Redis 任意二进制 Key 名称、ClickHouse 任意外部引擎及自动更换既有引擎/分区不在当前范围。历史批次的 CI 结果不代表新候选已完成验收。具体入口、原生语义、实测记录和最终验收要求见 [对象设计器说明](docs/OBJECT_DESIGN.md)。
 
 ### 写入保护
 
@@ -59,8 +66,8 @@ UI 测试首次需 `npx playwright install chromium`；Linux CI 使用 `--with-d
 
 - **MySQL SQL**：支持单语句查询、只读多语句批处理及显式确认的读写脚本。事务通过专用按钮操作；不执行存储过程、用户/权限/服务器管理命令或可执行注释。SELECT 使用派生表分页，重复列名或不适合该包装的 SQL 会明确报错。表格 CRUD 需要主键，含二进制列的预览不提供文本编辑。导入的原子性依赖 InnoDB；触发器或外部副作用需要另行评估。
 - **MongoDB**：编辑与导出使用 Canonical Extended JSON，保留 ObjectId、Int64、Decimal128、Date 等类型。禁止服务端 JavaScript、`$out`、`$merge`；Projection 查询不能直接用作整文档编辑。批量插入有明确的部分成功提示，不承诺跨文档事务。
-- **Redis**：编辑六种基础数据类型；Redis 模块类型、Pub/Sub、阻塞命令、脚本/管理命令不在命令台开放范围。Cluster 的 Key 浏览按主节点选择，SCAN 不是一致性快照，COUNT 只是提示。二进制 String 以 Base64 预览，不允许用文本覆盖；二进制 Key 暂无专用编辑器。
-- **返回量**：一般最多500行、2 MiB渲染结果；MySQL单行/Mongo单文档最多512 KiB。Redis String只读取前64 KiB，单次操作所有节点累计入站超过8 MiB立即断开。MySQL/Mongo的大字段仍需驱动接收当前行/文档后才能判断应用上限。
+- **Redis**：编辑六种基础数据类型；Redis 模块类型、Pub/Sub、阻塞命令、脚本/管理命令不在命令台开放范围。Cluster 的 Key 浏览按主节点选择，SCAN 不是一致性快照，COUNT 只是提示。当前分支的 Key 设计器支持 UTF-8/Hex/Base64 精确字节编辑和原值检查；不完整的成员预览不可写，Key 名称仍使用 UTF-8 导航。
+- **返回量**：一般最多500行、2 MiB渲染结果；MySQL单行/Mongo单文档最多512 KiB。Redis 普通工作区 String 默认预览前64 KiB；Key 设计器可按64 KiB继续分页并在原值/总长度检查后等长修改选中页，不把预览长度作为整个 String 的上限。Redis 单次操作所有节点累计入站超过8 MiB立即断开。MySQL/Mongo的大字段仍需驱动接收当前行/文档后才能判断应用上限。
 - **导入导出**：当前页导出和流式文件向导是独立入口。流式传输按批次读写并明确选择源对象及筛选条件，不隐式扫描整库，不覆盖已有文件。CSV 使用空值标记，电子表格打开原始 CSV 前请检查公式风险；类型保真优先使用 JSONL/EJSON 或支持精确类型的 Parquet。具体格式和兼容边界见 [Q1–Q5](docs/Q1_Q5_REFINEMENT.md)。
 - **会话与迁移**：普通交互查询与长任务使用不同执行路径。迁移支持独立连接、明确选择的对象、按表事务或按批确认、进度和取消；复杂 DDL、任意跨引擎建表、Redis 跨引擎转换及不确定写入自动重放均不在 M12 范围内。
 
@@ -105,6 +112,7 @@ npm run test:integration
 - [架构](docs/ARCHITECTURE.md)
 - [连接与拓扑](docs/CONNECTIONS.md)
 - [路线图、已知限制与交接](docs/ROADMAP.md)
+- [原生对象设计器：第 1–8 批范围与验收](docs/OBJECT_DESIGN.md)
 - [安全约束](SECURITY.md)
 
 ## macOS installation notes

@@ -1,3 +1,5 @@
+import {executeServerProgram} from './program-design'
+import {mysqlNativeColumnDraft} from '../../shared/mysql-column-design'
 import {createDesignStatements,editableColumn,designError,type ExistingColumn,type ExistingIndex,type ExistingConstraint} from '../../shared/object-design'
 import {sealDesign,verifyDesign} from './design-snapshot'
 import {parseMysqlShape,recognizedMysqlColumn} from '../migration/mysql-schema'
@@ -97,6 +99,13 @@ export class MysqlOperations {
     const n=Number(v[1])*1000000+Number(v[2])*1000+Number(v[3])
     return n>=(this.kind==='mysql'?8000016:10002001)
   }
+  private async advancedColumns(columns:import('../../shared/table-designer').TableColumnDraft[],signal:AbortSignal){
+    if(!columns.some(c=>c.defaultMode==='expression'||c.generatedMode&&c.generatedMode!=='none'))return
+    const version=String((await this.query('SELECT VERSION()',[],signal,1,false)).values[0]?.[0]||'').replace(/^5\.5\.5-/,'')
+    const v=/^(\d+)\.(\d+)\.(\d+)/.exec(version),n=v?Number(v[1])*1000000+Number(v[2])*1000+Number(v[3]):0
+    if(columns.some(c=>c.defaultMode==='expression')&&n<(this.kind==='mysql'?8000013:10002001))throw designError('服务器版本不支持表达式默认值')
+    if(columns.some(c=>c.generatedMode&&c.generatedMode!=='none')&&n<(this.kind==='mysql'?5007006:10002001))throw designError('服务器版本不支持生成字段')
+  }
   private async tableDesign(database:string,entity:string,signal:AbortSignal){
     const target=quoteIdentifier(database)+'.'+quoteIdentifier(entity),params=[database,entity]
     const metadata=await this.query('SELECT ENGINE,TABLE_TYPE,TABLE_COLLATION,TABLE_COMMENT,ROW_FORMAT FROM information_schema.TABLES WHERE TABLE_SCHEMA=? AND TABLE_NAME=? LIMIT 1',params,signal,1)
@@ -124,15 +133,10 @@ export class MysqlOperations {
     const keys=this.records(keyData),primary=keys.filter(r=>r.Key_name==='PRIMARY').sort((a,b)=>Number(a.Seq_in_index)-Number(b.Seq_in_index)).map(r=>String(r.Column_name))
     const columns:ExistingColumn[]=this.records(fields).map(r=>{
       const extra=String(r.Extra||''),c:ExistingColumn={name:String(r.Field),type:String(r.Type),nullable:r.Null==='YES',key:primary.includes(String(r.Field)),defaultExpression:r.Default===null||r.Default===undefined?undefined:String(r.Default),extra,comment:String(r.Comment||''),collation:r.Collation?String(r.Collation):undefined}
-      // Never reconstruct an advanced attribute from a lossy metadata row.
-      // DEFAULT_GENERATED / ON UPDATE / generation / visibility / zerofill
-      // and special SQL types require explicit native SQL instead.
-      if((!extra||extra==='auto_increment')&&!/zerofill/i.test(c.type)&&!foreignRows.some(f=>f.COLUMN_NAME===c.name)){
-       c.draft=editableColumn(this.kind,c,r.Default,extra==='auto_increment',/unsigned/i.test(c.type))
-      }
       const native=shape?.columns.find(v=>v.name===c.name)?.definition
-      if(native&&recognizedMysqlColumn(c.name,native))c.nativeDefinition=native
-      c.protected=!!extra&&extra!=='auto_increment'||foreignRows.some(f=>f.COLUMN_NAME===c.name)
+      if(native&&!foreignRows.some(f=>f.COLUMN_NAME===c.name))c.draft=mysqlNativeColumnDraft(this.kind,c.name,native,c.key)
+      if(native&&(c.draft||recognizedMysqlColumn(c.name,native)))c.nativeDefinition=native
+      c.protected=!c.draft||foreignRows.some(f=>f.COLUMN_NAME===c.name)
       return c
     })
     const indexes:ExistingIndex[]=[...new Set(keys.map(r=>String(r.Key_name)))].map(name=>{
@@ -147,11 +151,17 @@ export class MysqlOperations {
   }
   private async run(operation: MysqlOperation, context: OperationContext, signal: AbortSignal): Promise<OperationResult> {
     switch (operation.action) {
+      case 'program.list':case 'program.load':case 'program.save':case 'program.drop':return executeServerProgram(this.kind,operation,context,{
+       transactionActive:this.transaction,invalidate:()=>this.destroy(),
+       query:async(sql,limit)=>{const result=await this.query(sql,[],signal,limit??1000,false);if(result.truncated)throw Error('PROGRAM_DESIGN: 对象定义过大，无法完整读取');return this.records(result)},
+       command:async(sql)=>{await this.query(sql,[],signal,1,false)}
+      })
       case 'mysql.tableDesign':return {...emptyResult(''),tableDesign:await this.tableDesign(operation.database,operation.entity,signal)}
       case 'mysql.alterTable':{
         requireWrite(context)
         if(this.transaction)throw Error('TRANSACTION_ACTIVE: 当前已有未完成事务')
         const actual=await this.tableDesign(operation.database,operation.entity,signal)
+        await this.advancedColumns(operation.changes.flatMap(c=>c.kind==='add-column'||c.kind==='modify-column'?[c.column]:[]),signal)
         if(operation.changes.some(c=>c.kind==='add-check'||c.kind==='drop-check')&&actual.options.checkConstraints!=='true')throw designError('服务器版本不支持 CHECK 约束')
         const metadata=operation.changes.some(c=>c.kind==='options')?await this.databaseOptions(signal):undefined
         const statements=verifyDesign(actual,operation.baseline,operation.changes,metadata)
@@ -164,6 +174,7 @@ export class MysqlOperations {
       case 'mysql.createTable':{
         requireWrite(context)
         if(this.transaction)throw Error('TRANSACTION_ACTIVE: 当前已有未完成事务')
+        await this.advancedColumns(operation.definition.columns,signal)
         if(operation.definition?.checks?.length&&!await this.checksSupported(signal))throw designError('服务器版本不支持 CHECK 约束')
         const [sql]=createDesignStatements(this.kind,operation.database,operation.definition,operation.definition?.engine||operation.definition?.encoding?.charset?await this.databaseOptions(signal):undefined)
         await this.query(sql!,[],signal,1,false)
