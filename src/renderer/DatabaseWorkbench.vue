@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../shared/confirmation-cancel"
 import {formatQuery} from '../shared/query-format'
 import {gridCellSpec,fieldCellSpec,prepareGridEdits,cellDraftKey,type CellDraft} from '../shared/grid-edit'
 import { canActOnColumn,changeColumnSort,mongoSortRules,mongoSortText,type ColumnAction } from '../shared/column-actions'
@@ -403,7 +404,7 @@ const mutationCommands: Record<RedisValueType, string[]> = {
   set: ['SADD', 'SREM'], zset: ['ZADD', 'ZREM', 'ZINCRBY'], stream: ['XADD', 'XDEL', 'XTRIM'],
 }
 
-function messageOf(reason: unknown) { return reason instanceof Error ? reason.message : String(reason) }
+function messageOf(reason: unknown) { return displayOperationError(reason) }
 function setError(reason: unknown) { error.value = messageOf(reason) }
 function quote(name: string) { return '`' + name.replace(/`/g, '``') + '`' }
 function entityTitle() { return `${entity.value.database}.${entity.value.entity}` }

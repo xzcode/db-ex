@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {computed,ref,watch} from 'vue'
 import {t,localize} from '../i18n'
 import type {OperationResult,DatabaseKind} from '../../shared/types'
@@ -40,7 +41,7 @@ function pin(){
 }
 function unpin(id:number){pins.value=pins.value.filter(p=>p.id!==id);if(pinId.value===id)pinId.value=undefined}
 function choose(id?:number){if(props.bulkMode)return;pinId.value=id;tab.value='data';selected.value=data.value?.rows.length?0:-1}
-async function action(fn:()=>Promise<unknown>){localError.value='';try{await fn()}catch(e){localError.value=e instanceof Error?e.message:String(e)}}
+async function action(fn:()=>Promise<unknown>){localError.value='';try{await fn()}catch(e){localError.value=displayOperationError(e)}}
 function copy(){if(data.value)void action(()=>window.dbex.copyText(selected.value>=0?selectedRaw.value:jsonText.value))}
 function exportData(format:'csv'|'json'){
  if(props.bulkMode||!data.value)return

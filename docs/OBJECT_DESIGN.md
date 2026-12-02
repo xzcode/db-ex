@@ -419,3 +419,13 @@ substitute for these release gates. See [release notes](RELEASE_v1.2.2.md).
 - [SQLite generalized ALTER TABLE](https://www.sqlite.org/lang_altertable.html), [MySQL CHECK constraints](https://dev.mysql.com/doc/refman/8.0/en/create-table-check-constraints.html)
 - [ClickHouse ALTER CONSTRAINT](https://clickhouse.com/docs/reference/statements/alter/constraint), [ClickHouse MODIFY COMMENT](https://clickhouse.com/docs/reference/statements/alter/comment)
 - [Redis scripting semantics](https://redis.io/docs/latest/develop/programmability/eval-intro/), [ioredis binary commands](https://github.com/redis/ioredis)
+
+### v1.2.3 — desktop acceptance corrections
+
+See [v1.2.3 release notes](RELEASE_v1.2.3.md) and
+[PR #26](https://github.com/xzcode/db-ex/pull/26) for the table design layout,
+main-owned long-operation confirmation, unchanged collection protection,
+MySQL/MariaDB catalog classification and table rename changes. Native rename
+uses bound metadata parameters; MongoDB writes only changed validation
+attributes after rechecking the baseline. The previously documented
+v1.2.2 validation is historical evidence, not validation of v1.2.3.

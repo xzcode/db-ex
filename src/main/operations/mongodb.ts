@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto'
-import {normalizeCollectionSettings,collectionDesignError,type CollectionDesignSnapshot,type CollectionSettings} from '../../shared/collection-design'
+import {collectionChanges,normalizeCollectionSettings,collectionDesignError,type CollectionDesignSnapshot,type CollectionSettings} from '../../shared/collection-design'
 import { BSON, MongoBulkWriteError, type AbstractCursor, type CreateIndexesOptions, type Document, type FindOptions, type UpdateFilter, type IndexDirection, type MongoClient, type Sort } from 'mongodb'
 import type { MongoOperation, OperationResult,MongoFindSettings } from '../../shared/types'
 import type { BsonTypeBranch } from '../../shared/bson-types'
@@ -229,7 +229,10 @@ export class MongoOperations {
       requireWrite(context);validateDatabaseName('mongodb',database)
       const entity=validateManagedCollection(operation.entity),actual=await this.collectionDesign(database,entity,signal)
       if(!actual.writable||JSON.stringify(actual)!==JSON.stringify(operation.baseline))throw collectionDesignError('表结构已变化，请重新加载')
-      const settings=this.collectionOptions(operation.settings,false)
+      const delta=collectionChanges(actual.settings,operation.settings)
+      if(!Object.keys(delta).length)return emptyResult('没有结构修改')
+      const {validator,...rest}=delta
+      const settings=validator!==undefined?{...rest,validator:this.collectionOptions(operation.settings,false).validator}:rest
       checkAborted(signal)
       await this.client.db(database).command({collMod:entity,...settings},{timeoutMS:TIMEOUT_MS,signal})
       return emptyResult('集合结构已保存')

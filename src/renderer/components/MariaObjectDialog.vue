@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {computed,onMounted,ref} from 'vue'
 import {t,localize} from '../i18n'
 import type {DatabaseOperation,ExplorerNode,OperationResult,SessionInfo} from '../../shared/types'
@@ -9,7 +10,7 @@ const view=computed(()=>props.node.objectType==='sequence'?'sequence':props.node
 const title=computed(()=>view.value==='sequence'?'序列状态':view.value==='history'?'历史版本':'分区')
 const result=ref<OperationResult>(),busy=ref(false),error=ref(''),notice=ref(''),offset=ref(0),restart=ref('')
 const target={database:props.node.database||'',entity:props.node.entity||''}
-async function task(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';notice.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:String(e)}finally{busy.value=false}}
+async function task(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';notice.value='';try{await fn()}catch(e){error.value=displayOperationError(e)}finally{busy.value=false}}
 async function load(next=0){await task(async()=>{result.value=await window.dbex.execute(props.session.id,{action:'mariadb.object',...target,view:view.value,limit:100,offset:next});offset.value=next})}
 async function reset(){let ok=false;await task(async()=>{const r=await window.dbex.execute(props.session.id,{action:'mariadb.sequenceRestart',...target,value:restart.value,confirmed:true});notice.value=r.message||'操作已完成';ok=true});if(ok)await load()}
 async function unlock(){await task(async()=>emit('session',await window.dbex.setWriteAccess(props.session.id,true)))}

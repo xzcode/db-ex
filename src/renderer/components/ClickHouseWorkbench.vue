@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {computed,onMounted,onBeforeUnmount,ref,watch} from 'vue'
 import {t,localize} from '../i18n'
 import {preferences} from '../preferences'
@@ -51,7 +52,7 @@ function closeFileWizard(){const imported=fileWizard.value==='import';fileWizard
 function adminBusyChanged(value:boolean){adminBusy.value=value;emit('busyChange',value)}
 
 let disposed=false
-async function task(fn:()=>Promise<void>){if(busy.value||disposed)return;busy.value=true;emit('busyChange',true);error.value='';notice.value='';try{await fn()}catch(e){if(!disposed)error.value=e instanceof Error?e.message:String(e)}finally{busy.value=false;emit('busyChange',false)}}
+async function task(fn:()=>Promise<void>){if(busy.value||disposed)return;busy.value=true;emit('busyChange',true);error.value='';notice.value='';try{await fn()}catch(e){if(!disposed)error.value=displayOperationError(e)}finally{busy.value=false;emit('busyChange',false)}}
 async function execute(operation:ClickHouseOperation){running.value=true;try{return await window.dbex.execute(props.session.id,operation)}finally{running.value=false}}
 async function load(next=0,nextSort=sort.value,nextFilter:typeof filter.value|null=filter.value,size=pageSize.value){
  await task(async()=>{

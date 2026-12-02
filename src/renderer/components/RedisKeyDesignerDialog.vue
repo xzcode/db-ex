@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {computed,onMounted,ref} from 'vue'
 import {t,localize} from '../i18n'
 import type {OperationResult,SessionInfo,RedisValueType,DatabaseOperation} from '../../shared/types'
@@ -49,7 +50,7 @@ function resetMemberDraft(){
  if(row&&selectedComplete.value&&kind.value!=='stream')editRow.value={field:row.field!==undefined?base64To(row.field):row.index||'',value:base64To(row.value??row.member??''),score:row.score??'0'}
  memberBaseline.value=memberKey();error.value=''
 }
-async function work(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:String(e)}finally{busy.value=false}}
+async function work(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';try{await fn()}catch(e){error.value=displayOperationError(e)}finally{busy.value=false}}
 function encodeFields(input:RedisDesignRow,from:RedisByteEncoding,to:RedisByteEncoding):RedisDesignRow{return {field:redisTranscode(input.field,from,to),value:redisTranscode(input.value,from,to),score:input.score}}
 function changeEncoding(event:Event){
  const element=event.target as HTMLSelectElement,to=element.value as RedisByteEncoding,from=encoding.value
@@ -61,7 +62,7 @@ function changeEncoding(event:Event){
   }
   const convertedRows=rows.value.map(row=>encodeFields(row,from,to)),convertedEdit=encodeFields(editRow.value,from,to),convertedStream=streamRows.value.map(row=>encodeFields(row,from,to))
   value.value=convertedValue;rows.value=convertedRows;editRow.value=convertedEdit;streamRows.value=convertedStream;encoding.value=to;error.value=''
- }catch(e){element.value=from;error.value=e instanceof Error?e.message:String(e)}
+ }catch(e){element.value=from;error.value=displayOperationError(e)}
 }
 async function load(cursor?:string,offset?:number){
  if(!props.initialKey)return

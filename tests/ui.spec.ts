@@ -12,6 +12,7 @@ async function installBridge(page: Page) {
     const savedObjects: any[] = []
     const additionalDbs: Record<string,string[]> = {}
     const createdObjects: Record<string,string[]> = {}
+    const renamedObjects: Record<string,string> = {}
     const rows = [{ id: '1', name: 'Ada', email: 'ada@example.test' }]
     const document = '{"_id":{"$oid":"64b000000000000000000001"},"name":"Ada","createdAt":{"$date":{"$numberLong":"1700000000000"}},"score":{"$numberInt":"7"},"nullable":null,"nested":{"values":[{"$numberLong":"99"},"99"]}}'
     const secondDocument = '{"_id":{"$oid":"64b000000000000000000002"},"name":"Grace","score":"7","nullable":"NULL"}'
@@ -133,7 +134,7 @@ async function installBridge(page: Page) {
 
         if(id==='ch')return [{id:database+'-events',label:'events',database,entity:'events',kind:'table',metrics:[{label:'存储引擎',value:'MergeTree'},{label:'记录数（估算）',value:'10'}]}]
         if(id==='maria')return [{id:database+'-seq',label:'seq',database,entity:'seq',kind:'table',objectType:'sequence',readOnly:true},{id:database+'-history',label:'history',database,entity:'history',kind:'table',objectType:'system-versioned',readOnly:true}]
-        if(id!=='mongo')return [{ id: database + '-users', label: 'users', database, entity: 'users', kind: 'table' },...additions]
+        if(id!=='mongo'){const name=renamedObjects[id+':'+database+':users']||'users';return [{ id: database + '-'+name, label: name, database, entity: name, kind: 'table' },...additions]}
         if(!category)return [['collections','集合'],['views','视图'],['functions','函数'],['indexes','索引'],['pipelines','聚合管道'],['gridfs','GridFS 存储桶'],['queries','查询']].map(([key,label])=>({id:database+'-'+key,label,database,kind:'mongo-category',category:key}))
         if(category==='collections')return [...additions,{id:database+'-users',label:'users',database,entity:'users',kind:'collection',metrics:[{label:'文档数',value:'10'},{label:'数据大小',value:'2048',format:'bytes'}]},...((window as any).__dbexCatalogFixture?[{id:database+'-audit',label:'audit',database,entity:'audit',kind:'collection',metrics:[{label:'文档数',value:'2'},{label:'数据大小',value:'100',format:'bytes'}]}]:[])]
         if(category==='views')return [{id:database+'-users-view',label:'users_view',database,entity:'users_view',kind:'view',readOnly:true}]
@@ -144,6 +145,7 @@ async function installBridge(page: Page) {
       },
       async execute(id: string, op: any) {
         calls.push({ sessionId: id, ...op })
+        if(op.action==='mysql.renameTable'){renamedObjects[id+':'+op.database+':'+op.entity]=op.newName;return {columns:[],rows:[],message:'操作已完成'}}
         if(op.action==='mysql.tableDesign'||op.action==='clickhouse.tableDesign'){
          return {columns:[],rows:[],tableDesign:{kind:id==='ch'?'clickhouse':id==='maria'?'mariadb':'mysql',database:op.database,entity:op.entity,engine:id==='ch'?'MergeTree':'InnoDB',definition:'CREATE TABLE users (id BIGINT PRIMARY KEY, name VARCHAR(64))',revision:'fixture-schema',writable:true,primaryKeys:['id'],columns:[{name:'id',type:'BIGINT',key:true,nullable:false},{name:'name',type:'VARCHAR(64)',key:false,nullable:true,nativeDefinition:'`name` VARCHAR(64) NULL',draft:{name:'name',type:'VARCHAR',parameters:'64',nullable:true,key:false,autoIncrement:false,unsigned:false,defaultMode:'none',defaultValue:'',comment:''}}],indexes:[{name:'PRIMARY',definition:'PRIMARY (id)',primary:true,columns:['id'],droppable:false}],constraints:[],options:{comment:'fixture'}}}
         }
@@ -1097,14 +1099,18 @@ test('admin: create table from database context and empty catalog toolbar',async
  await page.locator('.database-context-menu').getByRole('button',{name:'新建表',exact:true}).click()
  const dialog=page.getByRole('dialog',{name:'新建表',exact:true})
  await dialog.getByLabel('表名称',{exact:true}).fill('new_records')
+ await expect(dialog.getByLabel('存储引擎',{exact:true})).toHaveCount(0)
+ await dialog.getByRole('tab',{name:'表选项',exact:true}).click()
  await dialog.getByLabel('存储引擎',{exact:true}).selectOption('InnoDB')
  await dialog.getByLabel('字符集',{exact:true}).selectOption('utf8mb4')
  await dialog.getByLabel('排序规则',{exact:true}).selectOption('utf8mb4_bin')
+ await dialog.getByRole('tab',{name:'字段',exact:true}).click()
  await dialog.getByRole('button',{name:/添加字段/}).click()
  await dialog.getByLabel('字段名称 2',{exact:true}).fill('note')
  await dialog.getByLabel('长度 / 精度 2',{exact:true}).fill('128')
  await dialog.getByLabel('默认值类型 2',{exact:true}).selectOption('literal')
  await dialog.getByLabel('默认值 2',{exact:true}).fill("O'Reilly")
+ await dialog.getByRole('tab',{name:'SQL 预览',exact:true}).click()
  await expect(dialog.locator('.table-create-preview')).toContainText("VARCHAR(128) NULL DEFAULT 'O''Reilly'")
  await expect(dialog.locator('.table-create-preview')).toContainText('PRIMARY KEY')
  await expect(dialog.getByRole('button',{name:'创建表',exact:true})).toBeDisabled()
@@ -2768,7 +2774,9 @@ test('object designer: ClickHouse native engine options and compound field codec
  await page.locator('.database-context-menu').getByRole('button',{name:'新建表',exact:true}).click()
  const dialog=page.getByRole('dialog',{name:'新建表',exact:true})
  await dialog.getByLabel('表名称',{exact:true}).fill('event_versions')
+ await dialog.getByRole('tab',{name:'表选项',exact:true}).click()
  await dialog.getByLabel('存储引擎',{exact:true}).selectOption('ReplacingMergeTree')
+ await dialog.getByRole('tab',{name:'字段',exact:true}).click()
  for(const [i,name,type] of [[2,'version','UInt64'],[3,'created','DateTime'],[4,'tags','Array']] as const){
   await dialog.getByRole('button',{name:/添加字段/}).click()
   await dialog.getByLabel('字段名称 '+i,{exact:true}).fill(name)
@@ -2785,6 +2793,7 @@ test('object designer: ClickHouse native engine options and compound field codec
  await dialog.getByLabel('TTL 表达式',{exact:true}).fill('created + INTERVAL 30 DAY')
  await dialog.locator('summary').filter({hasText:'MergeTree 表设置'}).click()
  await dialog.getByLabel('index_granularity',{exact:true}).fill('4096')
+ await dialog.getByRole('tab',{name:'SQL 预览',exact:true}).click()
  await expect(dialog.locator('.table-create-preview')).toContainText('ENGINE=ReplacingMergeTree("version")')
  await expect(dialog.locator('.table-create-preview')).toContainText('Array(String) CODEC(ZSTD(3))')
  await expect(dialog.locator('.table-create-preview')).toContainText('PARTITION BY toYYYYMM("created")')
@@ -2919,4 +2928,51 @@ test('object designer: Redis member navigation refuses silent draft loss',async(
  await rows.nth(1).focus();await rows.nth(1).press('Space')
  await expect(designer.getByLabel('字段名称',{exact:true})).toHaveValue('g')
  await designer.screenshot({path:test.info().outputPath('redis-member-guard.png')})
+})
+
+test('designer UX: unchanged collection cannot save and declined write keeps draft',async({page})=>{
+ await connect(page,'Mongo Local')
+ const tree=page.locator('.resource-list[data-active-session="true"]')
+ await tree.locator('.resource-node[data-object-kind="database"]').first().click()
+ await tree.locator('.resource-node[data-object-category="collections"]').click()
+ await tree.locator('.resource-node[data-object-kind="collection"]').filter({hasText:'users'}).click({button:'right'})
+ await page.locator('.database-context-menu').getByRole('button',{name:'设计集合',exact:true}).click()
+ const designer=page.getByRole('dialog',{name:'设计集合',exact:true})
+ await designer.getByRole('button',{name:'启用写入',exact:true}).click()
+ const save=designer.getByRole('button',{name:'保存结构',exact:true})
+ await expect(save).toBeDisabled()
+ await designer.getByRole('tab',{name:'验证规则',exact:true}).click()
+ await designer.getByRole('button',{name:'原始 JSON',exact:true}).click()
+ await designer.getByLabel('Validator',{exact:true}).fill('{  }')
+ await expect(save).toBeDisabled()
+ await designer.getByLabel('Validator',{exact:true}).fill('{"name":{"$exists":true}}')
+ await expect(save).toBeEnabled()
+ await page.evaluate(()=>{const w=window as any,execute=w.dbex.execute.bind(w.dbex);w.dbex.execute=async(id:string,op:any)=>{if(op.action==='mongo.alterCollection')throw Error("Error invoking remote method 'sessions:execute': Error: CONFIRMATION_CANCELLED: DBEX_USER_DECLINED");return execute(id,op)}})
+ await save.click()
+ await expect(designer).toBeVisible()
+ await expect(save).toBeEnabled()
+ await expect(designer.locator('.inline-message.error')).toHaveCount(0)
+ await expect(designer.getByLabel('Validator',{exact:true})).toHaveValue('{"name":{"$exists":true}}')
+ expect(await page.evaluate(()=>(window as any).__dbexCalls.filter((c:any)=>c.action==='mongo.alterCollection').length)).toBe(0)
+})
+
+test('designer UX: MySQL categories and rename table refresh',async({page})=>{
+ await connect(page,'MySQL Local')
+ const tree=page.locator('.resource-list[data-active-session="true"]')
+ await tree.locator('.resource-node[data-object-kind="database"]').first().click()
+ await expect(tree.locator('[data-object-kind="sql-category"]')).toHaveCount(7)
+ await expect(tree.locator('[data-object-kind="query-folder"]')).toBeVisible()
+ const table=tree.locator('[data-object-kind="table"]').filter({hasText:'users'})
+ await expect(table).toBeVisible()
+ await table.click({button:'right'})
+ await page.locator('.database-context-menu').getByRole('button',{name:'重命名表',exact:true}).click()
+ const dialog=page.getByRole('dialog',{name:'重命名表',exact:true})
+ await dialog.getByRole('button',{name:'启用写入',exact:true}).click()
+ await expect(dialog.getByRole('button',{name:'确认执行',exact:true})).toBeDisabled()
+ await dialog.getByLabel('名称',{exact:true}).fill('members')
+ await dialog.getByRole('button',{name:'确认执行',exact:true}).click()
+ await expect(dialog).toHaveCount(0)
+ await expect(tree.locator('[data-object-kind="table"]').filter({hasText:'members'})).toBeVisible()
+ await expect(table).toHaveCount(0)
+ await expect.poll(()=>page.evaluate(()=>(window as any).__dbexCalls.find((c:any)=>c.action==='mysql.renameTable'))).toMatchObject({database:'app',entity:'users',newName:'members',confirmed:true})
 })

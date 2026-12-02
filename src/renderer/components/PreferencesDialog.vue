@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import { computed,onMounted,ref } from 'vue'
 import { t,localize,languages } from '../i18n'
 import { preferences,resolvedTheme,savePreferences } from '../preferences'
@@ -35,7 +36,7 @@ function paletteColor(value:string){
 }
 const colorLabels:Record<SyntaxRole,string>={foreground:'常规',keyword:'关键字',comment:'注释',string:'字符串',number:'数字',background:'背景'}
 const colors=computed(()=>draft.value.editor.customColors?draft.value.editor.colors:syntaxDefaults(isLightTheme(resolvedTheme(draft.value.theme))))
-function fail(reason:unknown){error.value=reason instanceof Error?reason.message:String(reason)}
+function fail(reason:unknown){error.value=displayOperationError(reason)}
 async function action(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';notice.value='';try{await fn()}catch(reason){fail(reason)}finally{busy.value=false}}
 function openLogs(){return action(()=>window.dbex.openLogs())}
 async function browse(name:ToolName){await action(async()=>{const path=await window.dbex.pickTool(name);if(path){native.value.tools[name]=path;status.value[name]=await window.dbex.checkTool(name,path)}})}

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../shared/confirmation-cancel"
 import { isMysqlFamily } from '../shared/relational-capabilities'
 import { t, localize } from './i18n'
 import { ref, computed, watch } from 'vue'
@@ -68,7 +69,7 @@ function addSeed() {
   config.value.nodes!.push({ host: '', port })
 }
 function snapshot(allowUnnamed = false) { return prepareConnection(config.value, { entry: entry.value, auth: authMode.value, draft: props.draft, clearSecrets: clearSecrets.value, allowUnnamed }) }
-function failure(reason: unknown) { error.value = reason instanceof Error ? reason.message : String(reason) }
+function failure(reason: unknown) { error.value = displayOperationError(reason) }
 async function chooseSqlite(create=false){try{const path=await window.dbex.pickConnectionFile(create?'sqlite-create':'sqlite');if(path)config.value.filePath=path}catch(reason){failure(reason)}}
 async function test() {
   busy.value = true; error.value = ''; notice.value = ''

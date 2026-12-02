@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {computed,onMounted,ref} from 'vue'
 import {t,localize} from '../i18n'
 import type {SessionInfo} from '../../shared/types'
 import {validateManagedCollection} from '../../shared/database-admin'
-import {collectionCommand,newCollectionSettings,normalizeCollectionSettings,type CollectionDesignSnapshot,type CollectionSettings} from '../../shared/collection-design'
+import {collectionAlterCommand,collectionChanges,collectionCommand,newCollectionSettings,normalizeCollectionSettings,type CollectionDesignSnapshot,type CollectionSettings} from '../../shared/collection-design'
 import MongoSchemaDesigner from './MongoSchemaDesigner.vue'
 import {parseMongoValidator} from '../../shared/mongo-schema'
 import {vDesignerDialog} from '../designer-dialog'
@@ -16,7 +17,8 @@ const busy=ref(false),error=ref(''),writable=ref(props.session.writable)
 const schemaMode=ref<'visual'|'raw'>('visual'),schemaPending=ref(false),schemaValid=ref(true)
 const indexName=ref(''),indexFields=ref([{name:'',direction:'1'}]),unique=ref(false),sparse=ref(false),hidden=ref(false),ttlEnabled=ref(false),expireAfterSeconds=ref(3600),partial=ref('{}')
 const draft=computed<CollectionSettings>(()=>({...settings.value,...(!originalEntity.value&&capped.value?{capped:true,size:size.value,...(max.value?{max:max.value}:{})}:{}),...(!originalEntity.value&&locale.value?{locale:locale.value}:{})}))
-const preview=computed(()=>{try{return collectionCommand(props.database,validateManagedCollection(name.value),normalizeCollectionSettings(draft.value,!originalEntity.value),!originalEntity.value)}catch{return ''}})
+const hasChanges=computed(()=>{try{return !originalEntity.value||!!snapshot.value&&Object.keys(collectionChanges(snapshot.value.settings,draft.value)).length>0}catch{return false}})
+const preview=computed(()=>{try{const entity=validateManagedCollection(name.value);return originalEntity.value?snapshot.value?collectionAlterCommand(props.database,entity,snapshot.value.settings,draft.value):'':collectionCommand(props.database,entity,normalizeCollectionSettings(draft.value,true),true)}catch{return ''}})
 const indexDocs=computed(()=>snapshot.value?.indexes.map(text=>{try{const v=JSON.parse(text);return {name:String(v.name),keys:JSON.stringify(v.key),definition:text}}catch{return {name:'',keys:'',definition:text}}})||[])
 const indexSpec=computed(()=>{
  if(!indexFields.value.length||indexFields.value.some(f=>!f.name.trim())||new Set(indexFields.value.map(f=>f.name)).size!==indexFields.value.length)return
@@ -44,10 +46,10 @@ async function load(){
  settings.value={...result.collectionDesign.settings}
  savedForm.value=formKey()
 }
-async function work(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:String(e)}finally{busy.value=false}}
+async function work(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';try{await fn()}catch(e){error.value=displayOperationError(e)}finally{busy.value=false}}
 async function unlock(){await work(async()=>{const s=await window.dbex.setWriteAccess(props.session.id,true);writable.value=s.writable;emit('session',s)})}
 async function save(){
- if(!preview.value||!canEdit.value||!writable.value||schemaPending.value||indexDirty.value||schemaMode.value==='visual'&&!schemaValid.value)return
+ if(!hasChanges.value||!preview.value||!canEdit.value||!writable.value||schemaPending.value||indexDirty.value||schemaMode.value==='visual'&&!schemaValid.value)return
  await work(async()=>{
   const value=normalizeCollectionSettings(JSON.parse(JSON.stringify(draft.value)),!originalEntity.value)
   if(originalEntity.value&&snapshot.value)await window.dbex.execute(props.session.id,{action:'mongo.alterCollection',database:props.database,entity:originalEntity.value,baseline:JSON.parse(JSON.stringify(snapshot.value)),settings:value,confirmed:true})
@@ -72,7 +74,7 @@ async function loadIndexesOnly(){
  if(!next||old?.options!==next.options||old.identity!==next.identity){snapshot.value=undefined;throw Error('OBJECT_DESIGN: 表结构已变化，请重新加载')}
  snapshot.value=next
 }
-function validatorExample(){try{const validator=parseMongoValidator(settings.value.validator);if(!Object.hasOwn(validator,'$jsonSchema'))validator.$jsonSchema={bsonType:'object',required:['name'],properties:{name:{bsonType:'string',description:'Name'}}};settings.value.validator=JSON.stringify(validator,null,2);schemaMode.value='raw';error.value=''}catch(e){error.value=e instanceof Error?e.message:String(e)}}
+function validatorExample(){try{const validator=parseMongoValidator(settings.value.validator);if(!Object.hasOwn(validator,'$jsonSchema'))validator.$jsonSchema={bsonType:'object',required:['name'],properties:{name:{bsonType:'string',description:'Name'}}};settings.value.validator=JSON.stringify(validator,null,2);schemaMode.value='raw';error.value=''}catch(e){error.value=displayOperationError(e)}}
 onMounted(()=>{if(originalEntity.value)void work(load)})
 </script>
 <template>
@@ -108,9 +110,9 @@ onMounted(()=>{if(originalEntity.value)void work(load)})
     </template>
     <p v-else class="helper">{{t('请先创建集合，再打开集合设计器管理索引。')}}</p>
    </template>
-   <pre v-else class="design-ddl">{{preview||t('请完善对象定义。')}}</pre>
+   <pre v-else class="design-ddl">{{preview||(originalEntity&&snapshot&&!hasChanges?t('没有结构修改'):t('请完善对象定义。'))}}</pre>
   </div>
-  <footer class="dialog-footer"><span class="design-bottom-note">{{t(schemaPending?'请先应用字段修改，再保存集合。':indexDirty?'索引草稿需单独创建或清空，再保存集合。':'保存前重新校验集合结构与身份；索引操作单独确认。')}}</span><button class="btn secondary" :disabled="busy" @click="close">{{t('取消')}}</button><button class="btn primary" :disabled="!canEdit||!writable||!preview||schemaPending||indexDirty||schemaMode==='visual'&&!schemaValid" @click="save">{{t(entity?'保存结构':'确认执行')}}</button></footer>
+  <footer class="dialog-footer"><span class="design-bottom-note">{{t(schemaPending?'请先应用字段修改，再保存集合。':indexDirty?'索引草稿需单独创建或清空，再保存集合。':'保存前重新校验集合结构与身份；索引操作单独确认。')}}</span><button class="btn secondary" :disabled="busy" @click="close">{{t('取消')}}</button><button class="btn primary" :disabled="!hasChanges||!canEdit||!writable||!preview||schemaPending||indexDirty||schemaMode==='visual'&&!schemaValid" @click="save">{{t(entity?'保存结构':'确认执行')}}</button></footer>
  </section></div></Teleport>
 </template>
 <style scoped>.schema-mode-controls{display:flex;gap:0}.schema-mode-controls .btn{border-radius:0}.schema-mode-controls .btn.active{background:var(--selected);border-color:var(--accent);color:var(--text)}</style>

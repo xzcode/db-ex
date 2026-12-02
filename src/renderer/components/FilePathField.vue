@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import { ref } from 'vue'
 import { t, localize } from '../i18n'
 import type { ConnectionFileKind } from '../../shared/types'
@@ -9,7 +10,7 @@ const error = ref('')
 async function browse() {
   busy.value = true; error.value = ''
   try { const path = await window.dbex.pickConnectionFile(props.kind); if (path !== null) model.value = path }
-  catch (reason) { error.value = reason instanceof Error ? reason.message : String(reason) }
+  catch (reason) { error.value = displayOperationError(reason) }
   finally { busy.value = false }
 }
 </script>

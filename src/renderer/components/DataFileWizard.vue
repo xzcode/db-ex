@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {computed,onMounted,onBeforeUnmount,ref,watch} from 'vue'
 import {t,localize} from '../i18n'
 import type {SessionInfo,ExplorerNode,OperationResult} from '../../shared/types'
@@ -27,7 +28,7 @@ const textFormat=computed(()=>!['xlsx','parquet'].includes(format.value))
 const canStart=computed(()=>!busy.value&&!running.value&&fileTransferSupported(props.session.kind)&&(props.direction==='import'?!!preview.value&&!preview.value.previewError&&writable.value&&(autoFields.value||effectiveMapping.value.length>0&&new Set(effectiveMapping.value.map(m=>m.target)).size===effectiveMapping.value.length):redis.value?(redisScope.value==='selected'?!!props.redisKeys?.length:!!redisMatch.value.trim()):format.value==='jsonl'&&allFields.value||selectedFields.value.length>0))
 const sampleRows=computed(()=>preview.value?.sample.map(row=>Object.fromEntries(Object.entries(row).map(([key,v])=>[key,v===null?null:typeof v==='string'?v:JSON.stringify(v)])))||[])
 const canFilter=computed(()=>!!props.filter||!!props.mongoFilter&&props.mongoFilter!=='{}')
-async function act(fn:()=>Promise<void>){if(busy.value||running.value)return;busy.value=true;error.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:String(e)}finally{busy.value=false}}
+async function act(fn:()=>Promise<void>){if(busy.value||running.value)return;busy.value=true;error.value='';try{await fn()}catch(e){error.value=displayOperationError(e)}finally{busy.value=false}}
 async function initialize(){
  if(redis.value)return
  if(!mongo.value){const result=await window.dbex.execute(props.session.id,{action:'mysql.structure',database:props.database,entity:props.entity});targetFields.value=result.rows.filter(r=>!/GENERATED|HIDDEN/i.test(r.extra||r.Extra||'')).map(r=>String(r.name||r.Field||'')).filter(Boolean);exportFields.value=[...targetFields.value]}
@@ -83,13 +84,13 @@ function request():FileTransferRequest{
  return {...base,fields:allFields.value&&format.value==='jsonl'?undefined:selectedFields.value,...(filterEnabled.value?{filter:props.filter,mongoFilter:props.mongoFilter}:{})}
 }
 async function start(){await act(async()=>{const next=await window.dbex.startFileTransfer(props.session.id,request());if(next){job.value=next;step.value=3}})}
-async function cancel(){if(job.value&&running.value)try{await window.dbex.cancelFileTransfer(job.value.id)}catch(e){error.value=e instanceof Error?e.message:String(e)}}
+async function cancel(){if(job.value&&running.value)try{await window.dbex.cancelFileTransfer(job.value.id)}catch(e){error.value=displayOperationError(e)}}
 let timer:ReturnType<typeof setInterval>|undefined,disposed=false,polling=false,notified=false
 async function poll(){
  if(disposed||polling||!job.value||!running.value)return
  polling=true
  try{const next=await window.dbex.getFileTransferJob();if(!disposed&&next?.id===job.value.id){job.value=next;if(next.state==='completed'&&!notified){notified=true;emit('completed')}}}
- catch(e){if(!disposed)error.value=e instanceof Error?e.message:String(e)}finally{polling=false}
+ catch(e){if(!disposed)error.value=displayOperationError(e)}finally{polling=false}
 }
 function back(){step.value=1;preview.value=undefined;job.value=undefined;notified=false}
 watch(format,v=>{if(v==='xlsx'||v==='parquet')encoding.value='utf-8'})

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {computed,ref} from 'vue'
 import {t,localize} from '../i18n'
 import CodeEditor from './CodeEditor.vue'
@@ -24,7 +25,7 @@ function stage(){
   if(temporal)validateSqlTemporal(props.type,text)
   if(isEjson.value||props.type==='JSON')JSON.parse(text)
   emit('stage',text,isEjson.value?'ejson':'extended')
- }catch(e){error.value=e instanceof Error?e.message:String(e)}
+ }catch(e){error.value=displayOperationError(e)}
 }
 </script>
 <template>

@@ -54,7 +54,7 @@ export function databaseEncodingClause(value:unknown,metadata?:DatabaseCreationO
 export function canCreateObject(kind:DatabaseKind,node?:import('./types').ExplorerNode){
  if(!node?.database||protectedDatabase(kind,node.database)||kind==='redis'||kind==='clickhouse'&&['system','information_schema'].includes(node.database.toLowerCase()))return false
  if(kind==='mongodb')return node.kind==='database'||node.kind==='collection'||node.kind==='mongo-category'&&node.category==='collections'
- return node.kind==='database'||node.kind==='table'||node.kind==='view'
+ return node.kind==='database'||node.kind==='table'||node.kind==='view'||isMysqlFamily(kind)&&node.kind==='sql-category'&&node.sqlCategory==='tables'
 }
 
 export function canDesignObject(kind:DatabaseKind,node?:import('./types').ExplorerNode){

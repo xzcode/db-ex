@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {vDesignerDialog} from '../designer-dialog'
 import DesignerWindowControls from './DesignerWindowControls.vue'
 import {computed,onMounted,ref} from 'vue'
@@ -65,7 +66,7 @@ function resetEditors(){
  if(saved.sqlite)strict.value=JSON.parse(saved.sqlite)
  if(saved.clickhouse){const v=JSON.parse(saved.clickhouse);chOptions.value=v.options;removeTtl.value=v.removeTtl}
 }
-const plan=computed(()=>{if(!snapshot.value||!changes.value.length)return {sql:[] as string[],error:''};try{return {sql:compileDesignChanges(snapshot.value,changes.value,options.value),error:''}}catch(e){return {sql:[],error:e instanceof Error?e.message:String(e)}}})
+const plan=computed(()=>{if(!snapshot.value||!changes.value.length)return {sql:[] as string[],error:''};try{return {sql:compileDesignChanges(snapshot.value,changes.value,options.value),error:''}}catch(e){return {sql:[],error:displayOperationError(e)}}})
 async function load(){
  if(busy.value)return
  if((changes.value.length||pendingEditors.value)&&!window.confirm(t('重新加载将放弃未保存的结构修改。')))return
@@ -77,7 +78,7 @@ async function load(){
   engine.value='';charset.value='';collation.value='';changeComment.value=false;chOptions.value={};removeTtl.value=false
   index.value={name:'',unique:false,columns:[],...(kind.value==='clickhouse'?{method:'minmax',granularity:4}:{})};foreign.value={name:'',columns:[],parent:'',parentColumns:[],onDelete:'RESTRICT',onUpdate:'RESTRICT'};check.value={name:'',column:'',operator:'>=',valueType:'number',value:'0'};formInitial.value=formState()
   if(mysql.value)try{options.value=(await window.dbex.execute(props.session.id,{action:'mysql.databaseOptions'})).databaseOptions}catch{/* defaults and existing metadata remain available */}
- }catch(e){error.value=e instanceof Error?e.message:String(e)}finally{busy.value=false}
+ }catch(e){error.value=displayOperationError(e)}finally{busy.value=false}
 }
 function begin(action:'add'|'rename'|'modify'|'move'){
  if(!enabled.value)return
@@ -97,17 +98,17 @@ function stage(change:TableChange){
   if(formKey)formInitial.value={...formInitial.value,[formKey]:formState()[formKey as keyof ReturnType<typeof formState>]}
   if(['add-column','rename-column','modify-column','move-column'].includes(change.kind))mode.value='none'
  }
- catch(e){validation.value=e instanceof Error?e.message:String(e)}
+ catch(e){validation.value=displayOperationError(e)}
 }
 function stageField(){if(mode.value==='move')stage({kind:'move-column',name:selected.value,after:after.value||null});else if(mode.value==='rename')stage({kind:'rename-column',name:selected.value,next:nextName.value});else if(mode.value==='add')stage({kind:'add-column',column:column.value});else if(mode.value==='modify')stage({kind:'modify-column',name:selected.value,column:column.value})}
 function stageOptions(){stage({kind:'options',...(engine.value?{engine:engine.value}:{}),...(charset.value?{encoding:{charset:charset.value,...(collation.value?{collation:collation.value}:{})}}:{}),...(changeComment.value?{comment:comment.value}:{})})}
 function stageClickHouse(){stage({kind:'clickhouse-options',...(chOptions.value.orderExpression?{orderExpression:chOptions.value.orderExpression}:{}),...(chOptions.value.ttlExpression?{ttlExpression:chOptions.value.ttlExpression}:{}),...(removeTtl.value?{removeTtl:true}:{}),...(Object.keys(chOptions.value.settings||{}).length?{settings:chOptions.value.settings}:{})})}
-async function mutations(){if(mutationLoading.value||busy.value)return;mutationLoading.value=true;try{const result=await window.dbex.execute(props.session.id,{action:'clickhouse.management',database:props.database,entity:props.entity,view:'mutations',limit:100});mutationRows.value=result.rows;mutationColumns.value=result.columns}catch(e){error.value=e instanceof Error?e.message:String(e)}finally{mutationLoading.value=false}}
+async function mutations(){if(mutationLoading.value||busy.value)return;mutationLoading.value=true;try{const result=await window.dbex.execute(props.session.id,{action:'clickhouse.management',database:props.database,entity:props.entity,view:'mutations',limit:100});mutationRows.value=result.rows;mutationColumns.value=result.columns}catch(e){error.value=displayOperationError(e)}finally{mutationLoading.value=false}}
 function summary(c:TableChange){switch(c.kind){case 'add-column':return t('添加字段')+' · '+c.column.name;case 'rename-column':return t('重命名字段')+' · '+c.name+' → '+c.next;case 'modify-column':return t('修改字段')+' · '+c.name;case 'drop-column':return t('删除字段')+' · '+c.name;case 'add-index':return t('新建索引')+' · '+c.index.name;case 'drop-index':return t('删除索引')+' · '+c.name;case 'add-foreign':return t('新建外键')+' · '+c.foreign.name;case 'drop-foreign':return t('删除外键')+' · '+c.name;case 'options':return t('修改表选项');case 'set-primary':return t('修改主键')+' · '+(c.columns.join(', ')||t('无主键'));case 'move-column':return t('调整字段顺序')+' · '+c.name;case 'add-check':return t('新建 CHECK')+' · '+c.check.name;case 'drop-check':return t('删除 CHECK')+' · '+c.name;case 'sqlite-options':return 'STRICT = '+String(c.strict);case 'clickhouse-options':return t('修改 ClickHouse 表选项');case 'materialize-column':return t('物化字段')+' · '+c.name;case 'materialize-index':return t('物化索引')+' · '+c.name}}
-async function unlock(){busy.value=true;try{const s=await window.dbex.setWriteAccess(props.session.id,true);writable.value=s.writable;emit('session',s)}catch(e){error.value=e instanceof Error?e.message:String(e)}finally{busy.value=false}}
+async function unlock(){busy.value=true;try{const s=await window.dbex.setWriteAccess(props.session.id,true);writable.value=s.writable;emit('session',s)}catch(e){error.value=displayOperationError(e)}finally{busy.value=false}}
 async function save(){if(!enabled.value||!writable.value||!snapshot.value||!plan.value.sql.length||pendingEditors.value)return;busy.value=true;error.value=''
  try{await window.dbex.execute(props.session.id,{action:kind.value==='clickhouse'?'clickhouse.alterTable':'mysql.alterTable',database:props.database,entity:props.entity,baseline:clone(snapshot.value),changes:clone(changes.value),confirmed:true});changes.value=[];emit('created',props.entity)}
- catch(e){error.value=e instanceof Error?e.message:String(e)}finally{busy.value=false}}
+ catch(e){error.value=displayOperationError(e)}finally{busy.value=false}}
 function close(){if(!busy.value&&(!changes.value.length&&!pendingEditors.value||window.confirm(t('关闭将放弃未保存的结构修改。'))))emit('close')}
 onMounted(load)
 </script>

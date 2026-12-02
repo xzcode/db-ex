@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {computed,onBeforeUnmount,ref,watch} from 'vue'
 import type {ExplorerNode,SessionInfo} from '../../shared/types'
 import type {ObjectInspection} from '../../shared/object-inspection'
@@ -27,7 +28,7 @@ async function refresh(force=false){
   const response=await window.dbex.execute(props.session.id,op)
   if(response.disconnected){emit('disconnect');return}
   if(!disposed&&key.value===current){inspection.value=response.inspection;if(!response.inspection)error.value='部分元数据不可用或无读取权限。'}
- }catch(reason){if(!disposed&&key.value===current)error.value=reason instanceof Error?reason.message:String(reason)}
+ }catch(reason){if(!disposed&&key.value===current)error.value=displayOperationError(reason)}
  finally{loading.value=false;emit('busyChange',false);schedule()}
 }
 watch(key,()=>{loaded='';inspection.value=undefined;error.value=''})

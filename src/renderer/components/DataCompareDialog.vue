@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {computed,onMounted,onBeforeUnmount,reactive,ref} from 'vue'
 import CompareSyncPanel from './CompareSyncPanel.vue'
 import {t,localize} from '../i18n'
@@ -39,7 +40,7 @@ const comparedScope=computed(()=>{
 })
 const states:Record<string,string>={queued:'已排队',running:'正在比较',completed:'比较完成',cancelled:'已取消',failed:'失败'}
 let timer:ReturnType<typeof setInterval>|undefined,disposed=false,polling=false,revision=0
-function report(e:unknown){if(!disposed)error.value=e instanceof Error?e.message:String(e)}
+function report(e:unknown){if(!disposed)error.value=displayOperationError(e)}
 async function act(work:()=>Promise<void>){if(disabled.value)return;busy.value=true;error.value='';try{await work()}catch(e){report(e)}finally{busy.value=false}}
 function objects(end:End){return (end.catalog?.objects||[]).filter(o=>o.type==='collection'||o.type==='BASE TABLE'&&(o.engine?.toLowerCase()==='innodb'||o.engine==='MergeTree'||kind.value==='sqlite'))}
 function clearFields(){fields.value=[];keys.value=[];manual.value=false}

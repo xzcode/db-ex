@@ -1,6 +1,6 @@
 # DB EX 路线图与交接
 
-当前代码版本为 **1.2.2**，已发布版本及最新下载以 [Releases](https://github.com/xzcode/db-ex/releases) 为准。原生对象设计器第 1–8 批已在 `74685da` 完成实现验收；版本化发行提交须独立完成完整验证和三平台 v1.2.1 → v1.2.2 升级验收，M14 自动化独立推进。本文保留各阶段的开发与验收记录，最新范围见末尾的版本章节；功能实现、自动化验证、签名发行和真实部署兼容性分别记录。
+当前代码版本为 **1.2.3**，已发布版本及下载以 [Releases](https://github.com/xzcode/db-ex/releases) 为准。v1.2.2 原生对象设计器已发布；v1.2.3 聚焦用户实际验收反馈及三平台升级，M14 自动化独立推进。历史阶段的验收结果不代替当前版本的检查。
 
 ## 里程碑
 
@@ -461,3 +461,15 @@ The detailed runs, local evidence and boundaries are in
   not notarized; Windows remains without commercial code signing. Baseline
   acceptance alone does not satisfy the new release gates.
 - M14 automation remains separate. See [v1.2.2 release notes](RELEASE_v1.2.2.md).
+
+### v1.2.3 — designer and catalog maintenance
+
+- Move table-level controls to Table Options and DDL to SQL Preview.
+- Replace the system confirmation box with the main-owned themed preview;
+  distinguish explicit decline from failed or uncertain execution.
+- Require real MongoDB collection changes and send only changed attributes.
+- MySQL/MariaDB category navigation, SVG icons and native ordinary-table rename.
+- Events remain read-only; backup uses the configured native tools.
+- Require all seven release workflows (47 jobs), same-SHA native packages,
+  and actual v1.2.2 → v1.2.3 upgrade tests on the three platforms.
+  See [release notes](RELEASE_v1.2.3.md).

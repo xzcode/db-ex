@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {computed,ref,watch} from 'vue'
 import type {DatabaseKind} from '../../shared/types'
 import {migrationConversions,type MigrationObjectMap,type MigrationField} from '../../shared/migration'
@@ -36,7 +37,7 @@ async function loadFields(auto=false){
   if(identity!==[props.sourceId,props.sourceDb,props.targetId,props.targetDb,current.value?.source,current.value?.target].join('\0'))return
   sourceFields.value=from;targetFields.value=to
   if(auto||!m.fields.length)m.fields=from.filter(f=>props.targetKind==='mongodb'||to.some(c=>c.name===f.name)).map(f=>({source:f.name,target:f.name,conversion:'auto'}))
- }catch(e){error.value=e instanceof Error?e.message:String(e)}finally{loading.value=false}
+ }catch(e){error.value=displayOperationError(e)}finally{loading.value=false}
 }
 function changeTarget(value:string){const m=current.value;if(m&&m.target!==value){m.target=value;m.fields=[]}}
 function setPredicate(text:string){

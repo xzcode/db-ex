@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {computed,onBeforeUnmount,onMounted,ref,watch} from 'vue'
 import {t,localize} from '../i18n'
 import type {ClickHouseTransferFormat,ClickHouseTransfer,SessionInfo} from '../../shared/types'
@@ -12,7 +13,7 @@ const stateLabel:Record<string,string>={running:'正在执行',completed:'操作
 const canStart=computed(()=>!busy.value&&!running.value&&!job.value&&selected.value.length>0&&(props.direction==='export'||props.session.writable))
 watch(()=>busy.value||running.value,value=>emit('busyChange',value),{flush:'sync'})
 let timer:ReturnType<typeof setInterval>|undefined,disposed=false,polling=false
-async function act(fn:()=>Promise<void>){if(busy.value||running.value)return;busy.value=true;error.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:String(e)}finally{busy.value=false}}
+async function act(fn:()=>Promise<void>){if(busy.value||running.value)return;busy.value=true;error.value='';try{await fn()}catch(e){error.value=displayOperationError(e)}finally{busy.value=false}}
 async function initialize(){await act(async()=>{
  const result=await window.dbex.execute(props.session.id,{action:'clickhouse.structure',database:props.database,entity:props.entity})
  if(result.truncated)throw Error('INVALID_OPERATION: ClickHouse transfer metadata unavailable')
@@ -25,8 +26,8 @@ async function start(){if(!canStart.value)return;await act(async()=>{const value
 async function poll(){if(disposed||polling||!job.value||!running.value)return;polling=true;try{
  const next=await window.dbex.getFileTransferJob()
  if(!disposed&&next?.id===job.value.id){job.value=next;if(next.state==='completed')emit('completed')}
-}catch(e){if(!disposed)error.value=e instanceof Error?e.message:String(e)}finally{polling=false}}
-async function cancel(){if(job.value&&running.value)try{await window.dbex.cancelFileTransfer(job.value.id)}catch(e){error.value=e instanceof Error?e.message:String(e)}}
+}catch(e){if(!disposed)error.value=displayOperationError(e)}finally{polling=false}}
+async function cancel(){if(job.value&&running.value)try{await window.dbex.cancelFileTransfer(job.value.id)}catch(e){error.value=displayOperationError(e)}}
 function size(bytes:number){return (bytes/1048576).toFixed(2)+' MiB'}
 onMounted(async()=>{await initialize();timer=setInterval(()=>void poll(),500)})
 onBeforeUnmount(()=>{disposed=true;if(timer)clearInterval(timer);if(running.value&&job.value)void window.dbex.cancelFileTransfer(job.value.id).catch(()=>{});emit('busyChange',false)})
