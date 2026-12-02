@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {onMounted,ref} from 'vue'
 import {t,localize} from '../i18n'
 import type {BrowseProfile,BrowseProfileDraft} from '../../shared/browse-profile'
 const props=defineProps<{sessionId:string;database:string;entity:string;draft:BrowseProfileDraft}>()
 const emit=defineEmits<{close:[];apply:[profile:BrowseProfile]}>()
 const profiles=ref<BrowseProfile[]>([]),name=ref(''),selected=ref(''),busy=ref(false),error=ref('')
-async function act(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:String(e)}finally{busy.value=false}}
+async function act(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';try{await fn()}catch(e){error.value=displayOperationError(e)}finally{busy.value=false}}
 async function reload(){profiles.value=await window.dbex.listBrowseProfiles(props.sessionId,props.database,props.entity)}
 function choose(p:BrowseProfile){selected.value=p.id;name.value=p.name}
 async function save(update=false){await act(async()=>{const p=await window.dbex.saveBrowseProfile(props.sessionId,props.database,props.entity,{...props.draft,name:name.value},update?selected.value:undefined);await reload();choose(p)})}

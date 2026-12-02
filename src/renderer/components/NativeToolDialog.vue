@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {computed,onMounted,ref} from 'vue'
 import {t,localize} from '../i18n'
 import type {SessionInfo,ExplorerNode} from '../../shared/types'
@@ -11,11 +12,11 @@ const labels:Record<NativeToolTask,string>={'mysql-backup':'备份数据库','my
 const task=ref<NativeToolTask>(props.initialTask&&tasks.value.includes(props.initialTask)?props.initialTask:tasks.value[0]!),entity=ref(props.initialEntity||''),objects=ref<ExplorerNode[]>([]),busy=ref(false),error=ref(''),notice=ref('')
 const write=computed(()=>['mysql-restore','mariadb-restore','mongo-restore','mongo-import'].includes(task.value))
 const needsEntity=computed(()=>['mongo-import','mongo-export'].includes(task.value)||!!props.initialEntity&&props.session.kind==='mongodb')
-async function act(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';notice.value='';try{await fn()}catch(reason){error.value=reason instanceof Error?reason.message:String(reason)}finally{busy.value=false}}
+async function act(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';notice.value='';try{await fn()}catch(reason){error.value=displayOperationError(reason)}finally{busy.value=false}}
 onMounted(()=>{if(props.session.kind==='mongodb'&&!props.initialEntity)void act(async()=>{objects.value=await window.dbex.children(props.session.id,props.database,'collections')})})
 async function run(){await act(async()=>{if(await window.dbex.runNativeTool(props.session.id,task.value,props.database,needsEntity.value?entity.value:undefined))notice.value='操作已完成'})}
 async function unlock(){await act(async()=>emit('session',await window.dbex.setWriteAccess(props.session.id,true)))}
-async function cancel(){try{await window.dbex.cancel(props.session.id);emit('disconnect')}catch(reason){error.value=reason instanceof Error?reason.message:String(reason)}}
+async function cancel(){try{await window.dbex.cancel(props.session.id);emit('disconnect')}catch(reason){error.value=displayOperationError(reason)}}
 </script>
 <template>
   <div class="modal-backdrop"><section class="dialog" role="dialog" aria-modal="true" :aria-label="t('外部工具')">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import { computed, ref, watch,onBeforeUnmount } from 'vue'
 import { t, locale, localize } from '../i18n'
 import type { DatabaseKind } from '../../shared/types'
@@ -42,7 +43,7 @@ async function copy() {
   copyNotice.value = ''
   if (!ddl.value) return
   try { await window.dbex.copyText(ddl.value); copyNotice.value = '已复制到剪贴板' }
-  catch (error) { copyNotice.value = error instanceof Error ? error.message : String(error) }
+  catch (error) { copyNotice.value = displayOperationError(error) }
 }
 async function exportDefinition() {
   copyNotice.value = ''
@@ -50,7 +51,7 @@ async function exportDefinition() {
   const suffix = (props.kind === 'mysql'||props.kind==='mariadb'||props.kind==='sqlite'||props.kind==='clickhouse') ? '.sql' : props.kind === 'mongodb' ? '.js' : '.txt'
   const safe = props.name.replace(/[^a-zA-Z0-9_.-]/g, '_').slice(0, 80) || 'object'
   try { if (await window.dbex.exportFile(safe + suffix, ddl.value, 'text')) copyNotice.value = '语句已导出' }
-  catch (error) { copyNotice.value = error instanceof Error ? error.message : String(error) }
+  catch (error) { copyNotice.value = displayOperationError(error) }
 }
 watch([() => props.name, () => props.tab], () => { copyNotice.value = '' })
 </script>

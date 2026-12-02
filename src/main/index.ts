@@ -1,7 +1,10 @@
+import {mysqlTableRenameSql} from '../shared/mysql-table-rename'
 import {programPlan,programDropSql,type ProgramEngine} from '../shared/program-design'
 import {redisStringChange} from '../shared/redis-binary'
 import {redisKeyDefinition,redisRenameDefinition,redisMemberDefinition} from '../shared/redis-design'
-import {collectionCommand} from '../shared/collection-design'
+import {collectionAlterCommand,collectionChanges,collectionCommand} from '../shared/collection-design'
+import {confirmOperation} from './operation-confirmation'
+import {confirmationCancelledCode} from '../shared/confirmation-cancel'
 import {supportsTableDesigner} from '../shared/table-designer'
 import {createDesignStatements,compileDesignChanges} from '../shared/object-design'
 import {FilePresetStore} from './storage/file-presets'
@@ -144,6 +147,7 @@ async function closeWindowSessions(owner:number){await Promise.allSettled([...se
 
 function safeError(error: unknown): Error {
   const original = error instanceof Error ? error.message : '操作失败'
+  if (original===confirmationCancelledCode)return new Error(confirmationCancelledCode)
   if (error instanceof SyntaxError) return new Error('格式无效，请检查 JSON / BSON / SQL 输入')
   return new Error(sessions.redact(original))
 }
@@ -159,8 +163,7 @@ function handler<T extends unknown[]>(fn: (win: BrowserWindow, ...args: T) => Pr
   }
 }
 async function confirm(win: BrowserWindow, message: string, detail: string, action = '确认执行'): Promise<void> {
-  const answer = await dialog.showMessageBox(win, { type: 'warning', title: tr('DB EX · 操作确认'), message: tr(message), detail, buttons: [tr('取消'), tr(action)], defaultId: 0, cancelId: 0, noLink: true })
-  if (answer.response !== 1) throw new Error('CANCELLED: 已取消操作')
+  await confirmOperation(win,tr(message),detail,{title:tr('DB EX · 操作确认'),cancel:tr('取消'),accept:tr(action),preview:tr('操作预览'),copy:tr('复制'),expand:tr('展开预览'),truncated:tr('预览内容过长；复制可获取完整内容。')})
 }
 function writes(op: DatabaseOperation, writable: boolean, kind:import('../shared/types').DatabaseKind): boolean {
   if (!op || typeof op !== 'object' || typeof op.action !== 'string') throw new Error('INVALID_OPERATION: 操作参数无效')
@@ -169,9 +172,9 @@ function writes(op: DatabaseOperation, writable: boolean, kind:import('../shared
 }
 function operationDetail(id: string, op: DatabaseOperation): string {
   const info = sessions.info(id)
-  const target = op.action==='mongo.renameCollection' ? `${op.database}.${op.entity} → ${op.database}.${op.newName}` : 'entity' in op ? `${op.database}.${op.entity}` : 'initialCollection' in op ? `${op.database}.${op.initialCollection}` : 'database' in op ? op.database || '' : 'key' in op ? op.key : 'keys' in op ? tr('{0} 个已选择的Key', [op.keys.length]) : ''
+  const target = op.action==='mysql.renameTable'||op.action==='mongo.renameCollection' ? `${op.database}.${op.entity} → ${op.database}.${op.newName}` : op.action==='mysql.createTable'||op.action==='clickhouse.createTable'?op.database+'.'+op.definition.name : 'entity' in op ? `${op.database}.${op.entity}` : 'initialCollection' in op ? `${op.database}.${op.initialCollection}` : 'database' in op ? op.database || '' : 'key' in op ? op.key : 'keys' in op ? tr('{0} 个已选择的Key', [op.keys.length]) : ''
   const count = 'edits' in op ? '\n' + tr('修改 {0} 条选中记录', [op.edits.length]) : 'rows' in op ? '\n' + tr('导入 {0} 行', [op.rows.length]) : 'documents' in op ? '\n' + tr('写入 {0} 个文档', [op.documents.length]) : ''
-  const sql = op.action==='program.save'?'\n\n'+programPlan(info.kind as ProgramEngine,op.database,op.draft,op.baseline).statements.join(';\n\n'):op.action==='program.drop'?'\n\n'+programDropSql(info.kind as ProgramEngine,op.database,op.kind,op.entity)+(op.baseline.dependentTriggers?.length?'\n\n'+tr('关联触发器')+': '+op.baseline.dependentTriggers.map(item=>item.name).join(', '):''):op.action==='redis.setBinary'?'\n\n'+JSON.stringify(redisStringChange(op.key,op.value,op.expected),null,2):op.action==='mongo.createIndex'?'\n\n'+op.keys+'\n'+(op.options||'{}'):op.action==='mongo.dropIndex'?'\n\n'+op.name:op.action==='redis.editMember'?'\n\n'+JSON.stringify(redisMemberDefinition(op.edit),null,2):op.action==='redis.createKey'?'\n\n'+JSON.stringify(redisKeyDefinition(op.definition),null,2):op.action==='redis.designKey'?'\n\n'+JSON.stringify(redisRenameDefinition(op.key,op.next,op.type,op.ttl),null,2): (op.action==='mongo.alterCollection'||op.action==='mongo.createCollection'&&op.settings)?'\n\n'+collectionCommand(op.database,op.entity,op.settings!,op.action==='mongo.createCollection'): (op.action==='mysql.alterTable'||op.action==='clickhouse.alterTable')?'\n\n'+compileDesignChanges(op.baseline,op.changes).join(';\n'): (op.action==='mysql.createTable'||op.action==='clickhouse.createTable')&&supportsTableDesigner(info.kind)?'\n\n'+createDesignStatements(info.kind,op.database,op.definition).join(';\n'):op.action==='mysql.createDatabase'&&op.encoding?'\n\n'+JSON.stringify(op.encoding): (op.action === 'mysql.query'||op.action==='clickhouse.query') ? `\n\n${op.sql.slice(0, 1500)}` : op.action==='mongo.scriptWrite' ? '\n\n'+op.method+'\nFilter: '+op.filter.slice(0,3000)+'\nUpdate / replacement: '+(op.value||'').slice(0,3000)+'\nOptions: '+(op.options||'{}').slice(0,1000) : op.action==='mariadb.sequenceRestart' ? '\nRESTART WITH '+op.value : op.action==='clickhouse.change' ? '\n\n'+JSON.stringify(op.change,null,2).slice(0,8192) : op.action === 'redis.command' ? '\n' + tr('命令：') + ' ' + op.args[0] : ''
+  const sql = op.action==='mysql.renameTable'?'\n\n'+mysqlTableRenameSql(info.kind as 'mysql'|'mariadb',op.database,op.entity,op.newName):op.action==='program.save'?'\n\n'+programPlan(info.kind as ProgramEngine,op.database,op.draft,op.baseline).statements.join(';\n\n'):op.action==='program.drop'?'\n\n'+programDropSql(info.kind as ProgramEngine,op.database,op.kind,op.entity)+(op.baseline.dependentTriggers?.length?'\n\n'+tr('关联触发器')+': '+op.baseline.dependentTriggers.map(item=>item.name).join(', '):''):op.action==='redis.setBinary'?'\n\n'+JSON.stringify(redisStringChange(op.key,op.value,op.expected),null,2):op.action==='mongo.createIndex'?'\n\n'+op.keys+'\n'+(op.options||'{}'):op.action==='mongo.dropIndex'?'\n\n'+op.name:op.action==='redis.editMember'?'\n\n'+JSON.stringify(redisMemberDefinition(op.edit),null,2):op.action==='redis.createKey'?'\n\n'+JSON.stringify(redisKeyDefinition(op.definition),null,2):op.action==='redis.designKey'?'\n\n'+JSON.stringify(redisRenameDefinition(op.key,op.next,op.type,op.ttl),null,2): op.action==='mongo.alterCollection'?'\n\n'+collectionAlterCommand(op.database,op.entity,op.baseline.settings,op.settings):op.action==='mongo.createCollection'&&op.settings?'\n\n'+collectionCommand(op.database,op.entity,op.settings,true): (op.action==='mysql.alterTable'||op.action==='clickhouse.alterTable')?'\n\n'+compileDesignChanges(op.baseline,op.changes).join(';\n'): (op.action==='mysql.createTable'||op.action==='clickhouse.createTable')&&supportsTableDesigner(info.kind)?'\n\n'+createDesignStatements(info.kind,op.database,op.definition).join(';\n'):op.action==='mysql.createDatabase'&&op.encoding?'\n\n'+JSON.stringify(op.encoding): (op.action === 'mysql.query'||op.action==='clickhouse.query') ? `\n\n${op.sql}` : op.action==='mongo.scriptWrite' ? '\n\n'+op.method+'\nFilter: '+op.filter+'\nUpdate / replacement: '+(op.value||'')+'\nOptions: '+(op.options||'{}') : op.action==='mariadb.sequenceRestart' ? '\nRESTART WITH '+op.value : op.action==='clickhouse.change' ? '\n\n'+JSON.stringify(op.change,null,2).slice(0,8192) : op.action === 'redis.command' ? '\n' + tr('命令：') + ' ' + op.args[0] : ''
   return `${tr('连接：')} ${info.name}\n${tr('地址：')} ${info.displayHost}\n${tr('操作：')} ${op.action}${target ? '\n' + tr('目标：') + ' ' + target : ''}${count}\n${tr(info.transaction ? '当前有未提交事务。' : '本操作可能立即持久化。')}${sql}`
 }
 async function openText(win: BrowserWindow, title: string, limit = 4 * 1024 * 1024): Promise<FileImport | null> {
@@ -383,14 +386,17 @@ function registerIpc(): void {
     if (typeof enabled !== 'boolean') throw new Error('权限参数无效')
     const info = sessions.info(id)
     if (enabled && !info.writable) await confirm(win, tr('允许修改 {0} 的数据？', [info.name]), `${tr('地址：')} ${info.displayHost}\n${tr('本会话将允许执行写操作，断开连接后恢复只读。数据库账号权限仍然有效。')}`, '解锁此会话')
+    assertOwner(win,id)
     return sessions.setWriteAccess(id, enabled)
   }))
   const executeHandler=(isolated:boolean)=>sessionHandler(async (win, id: string, operation: DatabaseOperation) => {
     const info = sessions.info(id)
     if (writes(operation, info.writable, info.kind)) {
       if (!info.writable || !('confirmed' in operation) || operation.confirmed !== true) throw new Error('WRITE_CONFIRMATION_REQUIRED: 请先解锁会话，并主动确认写入')
+      if(operation.action==='mongo.alterCollection'&&!Object.keys(collectionChanges(operation.baseline.settings,operation.settings)).length)throw Error('OBJECT_DESIGN: 没有结构修改')
       await confirm(win, operation.action === 'mongo.dropDatabase' || operation.action === 'mysql.dropDatabase' ? '确认永久删除整个数据库？' : operation.action==='mongo.dropCollection'?'确认永久删除集合？':operation.action==='mongo.clearCollection'?'确认清空集合全部文档？':operation.action==='mongo.scriptWrite'&&['deleteOne','deleteMany','findOneAndDelete'].includes(operation.method)?'确认删除符合筛选条件的文档？':'确认执行数据库写操作？', operationDetail(id, operation))
     }
+    assertOwner(win,id)
     const start=Date.now()
     try { const result=await (isolated?sessions.executeQuery(id,operation):sessions.execute(id,operation));diagnostic(operation.action,'ok',Date.now()-start);return result }
     catch(error){diagnostic(operation.action,'error',Date.now()-start);throw error}
@@ -405,8 +411,9 @@ function registerIpc(): void {
     const database=plan[0]!.operation.database||''
     const writes=plan.filter(item=>item.write).length
     const preview=plan.map((item,i)=>(i+1)+'. '+item.operation.sql).join('\n')
-    const detail=tr('连接：')+' '+info.name+'\n'+tr('地址：')+' '+info.displayHost+'\n'+tr('目标：')+' '+database+'\n'+tr('共 {0} 条语句，其中 {1} 条写入',[plan.length,writes])+'\n'+tr('脚本使用独立连接，逐条执行；已执行的写入可能立即持久化。失败或停止不会回滚前面的语句。')+'\n\n'+preview.slice(0,3000)+(preview.length>3000?'\n…':'')
+    const detail=tr('连接：')+' '+info.name+'\n'+tr('地址：')+' '+info.displayHost+'\n'+tr('目标：')+' '+database+'\n'+tr('共 {0} 条语句，其中 {1} 条写入',[plan.length,writes])+'\n'+tr('脚本使用独立连接，逐条执行；已执行的写入可能立即持久化。失败或停止不会回滚前面的语句。')+'\n\n'+preview
     await confirm(win,'确认执行读写 SQL 脚本？',detail)
+    assertOwner(win,id)
     return sessions.executeScriptBatch(id,input,true)
   }))
   ipcMain.handle('sessions:cancel-query',sessionHandler((_win,id)=>sessions.cancelQuery(id)))
@@ -437,6 +444,7 @@ function registerIpc(): void {
     const file='filePaths'in result?result.filePaths[0]:result.filePath
     if(result.canceled||!file)return false
     await confirm(win,'确认执行外部工具？',spec.tool+'\n'+info.name+' · '+database+(entity?'.'+entity:'')+'\n'+file+'\n'+tr(spec.write?'导入或恢复可能写入数据库，请确认文件来源及目标。':'导出仅创建新文件，不覆盖现有文件。'))
+    assertOwner(win,id)
     await sessions.routedExternal(id,spec.write,(config,signal,route)=>runNativeTool(executable,task,config,database,entity,file,signal,route))
     return true
   }))
@@ -466,7 +474,7 @@ function registerIpc(): void {
     const cli=nativeClis.get(id),info=sessions.info(id)
     if(!cli||!info.writable)throw new Error('READ_ONLY: 请先启用当前会话的写入权限')
     const plan=cliStatement(info.kind,sql)
-    if(plan.mode==='write')await confirm(win,'确认执行数据库写操作？',info.name+' · '+info.displayHost+'\n'+plan.sql.slice(0,4096))
+    if(plan.mode==='write')await confirm(win,'确认执行数据库写操作？',info.name+' · '+info.displayHost+'\n\n'+plan.sql)
     assertOwner(win,id)
     if(nativeClis.get(id)!==cli)throw new Error('SESSION_CLOSED: 会话已关闭，请重新连接')
     cli.send(plan.sql)

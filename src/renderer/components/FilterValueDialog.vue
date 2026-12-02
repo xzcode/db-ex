@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import { computed, ref } from 'vue'
 import { t, localize } from '../i18n'
 import { listOperators, listValues, stringOperators, compileMongoFilter, compileMysqlFilter, type FilterRule, type FilterType, type FilterValueTypeMode } from '../../shared/browse-filter'
@@ -47,7 +48,7 @@ function save(){
     const draft={join:'and' as const,groups:[{join:'and' as const,rules:[rule]}],sort:[]}
     if(props.kind==='mongodb')compileMongoFilter(draft);else compileMysqlFilter('db','table',draft)
     emit('save',text.value,type.value,mode.value)
-  }catch(reason){error.value=reason instanceof Error?reason.message:String(reason)}
+  }catch(reason){error.value=displayOperationError(reason)}
 }
 </script>
 <template>

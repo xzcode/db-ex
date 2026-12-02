@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {computed,ref,onMounted} from 'vue'
 import {t,localize} from '../i18n'
 import {queryHistoryFor} from '../../shared/query-history'
@@ -9,7 +10,7 @@ const items=ref<QuerySnippet[]>([]),selected=ref(''),search=ref(''),status=ref('
 const statusText=(s?:string)=>s==='success'?'成功':s==='failed'?'失败':s==='cancelled'?'已取消':'旧版记录'
 const filtered=computed(()=>queryHistoryFor(items.value,props.session.kind,props.session.connectionId,props.database).filter(i=>(status.value==='all'||status.value==='favorite'&&i.favorite||status.value===i.execution?.status)&&(!search.value||i.text.toLowerCase().includes(search.value.toLowerCase())||i.name.toLowerCase().includes(search.value.toLowerCase()))))
 const current=computed(()=>filtered.value.find(i=>i.id===selected.value))
-async function act(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:String(e)}finally{busy.value=false}}
+async function act(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';try{await fn()}catch(e){error.value=displayOperationError(e)}finally{busy.value=false}}
 async function reload(){items.value=await window.dbex.listSnippets();if(!filtered.value.some(i=>i.id===selected.value))selected.value=filtered.value[0]?.id||''}
 async function favorite(){const item=current.value;if(item)await act(async()=>{await window.dbex.saveSnippet({...item,favorite:!item.favorite});await reload()})}
 async function remove(){const item=current.value;if(item)await act(async()=>{await window.dbex.deleteSnippet(item.id);await reload()})}

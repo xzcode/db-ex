@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError,isConfirmationCancelled} from "../../shared/confirmation-cancel"
 import {computed,onMounted,onBeforeUnmount,ref,watch,shallowRef} from 'vue'
 import {t,localize} from '../i18n'
 import {preferences} from '../preferences'
@@ -186,7 +187,7 @@ async function saveResultEdit(){
    const response=await window.dbex.executeQuery(executionSession.value.id,op)
    if(response.disconnected){emit('disconnect',executionSession.value.id);return}
    resultEdit.value=undefined;result.value=undefined;notice.value='操作已完成';try{await refreshMongoResult()}catch(e){fail(e)}
-  }catch(e){d.error=e instanceof Error?e.message:String(e)}
+  }catch(e){d.error=displayOperationError(e)}
  })
 }
 async function removeResult(index:number){
@@ -219,7 +220,7 @@ function stageSqlGrid(incoming:CellDraft[]):boolean{
  const source=sqlEditSource.value
  if(!sqlGridMode.value||sqlGridBlocked.value||!sqlGridCanStart.value||!source||!result.value)return false
  try{sqlGridDrafts.value=stageSqlResultDrafts(result.value,source.structure,executionSession.value.kind,sqlGridDrafts.value,incoming);sqlGridError.value='';return true}
- catch(e){sqlGridError.value=e instanceof Error?e.message:String(e);return false}
+ catch(e){sqlGridError.value=displayOperationError(e);return false}
 }
 function finishSqlInline(cancel=false):boolean{
  const d=sqlInlineCell.value;if(!d)return true
@@ -245,7 +246,7 @@ async function saveSqlGrid(){
  try{
   if(sqlGridDrafts.value.some(d=>!sqlGridSpec(d.row,d.field)))throw Error('QUERY_EDIT: 查询结果无法安全编辑')
   edits=prepareGridEdits(snapshot,source.structure,executionSession.value.kind,source.structure.primaryKeys!,sqlGridDrafts.value).sqlEdits
- }catch(e){sqlGridError.value=e instanceof Error?e.message:String(e);return}
+ }catch(e){sqlGridError.value=displayOperationError(e);return}
  await task(async()=>{
   try{
    const response=await window.dbex.execute(executionSession.value.id,{action:'mysql.updateBatch',...source.target,edits,queryResult:true,confirmed:true})
@@ -260,9 +261,9 @@ async function saveSqlGrid(){
     result.value=next;runId.value++;await identifySqlEditSource(op,next)
    }catch(e){fail(e)}
   }catch(e){
-   sqlGridError.value=e instanceof Error?e.message:String(e)
+   sqlGridError.value=displayOperationError(e)
    // Do not automatically retry any write whose acknowledgement or row identity is uncertain.
-   if(!/CANCELLED: 已取消操作/.test(sqlGridError.value))sqlGridBlocked.value=true
+   if(!isConfirmationCancelled(e))sqlGridBlocked.value=true
   }
  })
 }
@@ -283,7 +284,7 @@ async function saveSqlEdit(edit:SqlGridEdit){
     result.value=next;runId.value++;await identifySqlEditSource(op,next)
    }catch(e){fail(e)}
   }catch(e){
-   const message=e instanceof Error?e.message:String(e)
+   const message=displayOperationError(e)
    if(/BATCH_UNCERTAIN|SESSION_CLOSED|TIMEOUT|CANCELLED|EDIT_CONFLICT|ROW_CONFLICT/i.test(message)){
     sqlEdit.value=undefined;sqlEditSource.value=undefined;fail(message)
    }else d.error=message
@@ -323,7 +324,7 @@ watch(busy,value=>{
  else if(busyTarget){if(busyTarget!==props.session.id)emit('executionBusy',busyTarget,false);busyTarget=''}
 },{flush:'sync'})
 watch(dirty,value=>emit('dirtyChange',value),{flush:'sync'})
-function fail(reason:unknown){error.value=reason instanceof Error?reason.message:String(reason)}
+function fail(reason:unknown){error.value=displayOperationError(reason)}
 async function task(fn:()=>Promise<void>,preserveOutcome=false){if(busy.value||disposed)return;busy.value=true;if(!preserveOutcome){error.value='';notice.value=''}try{await fn()}catch(reason){if(!disposed&&!preserveOutcome)fail(reason)}finally{busy.value=false}}
 function apply(value:QueryDraft){
  name.value=value.name
@@ -365,7 +366,7 @@ async function loadTargetDatabases(){
    if(targetCandidate.value!==id||!candidateSession.value)return
    targetDatabases.value=[...new Set(roots.filter(n=>n.kind==='database').map(n=>n.database||n.label).filter(Boolean))]
    targetDatabase.value=id===executionSession.value.id&&targetDatabases.value.includes(database.value)?database.value:targetDatabases.value[0]||''
-  }catch(e){targetError.value=e instanceof Error?e.message:String(e)}
+  }catch(e){targetError.value=displayOperationError(e)}
  })
 }
 function openTarget(){

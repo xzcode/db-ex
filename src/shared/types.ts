@@ -95,8 +95,9 @@ import type { MongoCategory } from './mongo-catalog'
 export interface ExplorerNode {
   id: string
   label: string
-  kind: 'database' | 'table' | 'collection' | 'keyspace' | 'view' | 'mongo-category' | 'mongo-function' | 'mongo-indexes' | 'gridfs-bucket' | 'database-query' | 'query-folder' | 'saved-query' | 'clickhouse-dictionary'
+  kind: 'sql-category' | 'sql-program' | 'sql-event' | 'database' | 'table' | 'collection' | 'keyspace' | 'view' | 'mongo-category' | 'mongo-function' | 'mongo-indexes' | 'gridfs-bucket' | 'database-query' | 'query-folder' | 'saved-query' | 'clickhouse-dictionary'
   category?: MongoCategory
+  sqlCategory?:import('./mysql-catalog').MysqlCategory
   queryId?:string
   draftId?:string
   queryRevision?:string
@@ -164,6 +165,7 @@ export type MysqlOperation =
   | ({ action: 'mysql.structure' | 'mysql.inspect' } & Entity)
   | {action:'mysql.databaseOptions'}
   | ({action:'mysql.tableDesign'} & Entity)
+  | ({action:'mysql.renameTable';newName:string} & Entity & Confirmed)
   | ({action:'mysql.alterTable';baseline:import('./object-design').TableDesignSnapshot;changes:import('./object-design').TableChange[]} & Entity & Confirmed)
   | ({action:'mysql.createTable';database:string;definition:import('./object-design').ExtendedTableDraft} & Confirmed)
   | ({ action: 'mysql.createDatabase'; database: string; encoding?:import('./database-admin').DatabaseEncoding } & Confirmed)

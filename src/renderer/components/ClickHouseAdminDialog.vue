@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {computed,ref,watch} from 'vue'
 import {t,localize} from '../i18n'
 import type {ClickHouseChange,ClickHouseOperation,OperationResult,SessionInfo} from '../../shared/types'
@@ -24,7 +25,7 @@ const change=computed<ClickHouseChange>(()=>{
 })
 const valid=computed(()=>mutation.value?!!field.value&&(kind.value!=='update'||!!column.value):backup.value?!!disk.value&&!!file.value&&(kind.value!=='restore'||!!newTable.value):!!id.value)
 watch(change,()=>{preview.value=undefined;reviewed.value=false})
-async function task(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;emit('busyChange',true);error.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:String(e)}finally{busy.value=false;emit('busyChange',false)}}
+async function task(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;emit('busyChange',true);error.value='';try{await fn()}catch(e){error.value=displayOperationError(e)}finally{busy.value=false;emit('busyChange',false)}}
 async function count(){const c=change.value;if(c.kind!=='update'&&c.kind!=='delete')return;await task(async()=>{preview.value=(await props.execute({action:'clickhouse.mutationPreview',database:props.database,entity:props.entity,change:c})).totalRows;reviewed.value=preview.value!==undefined})}
 async function submit(){if(!valid.value||!props.session.writable||mutation.value&&!reviewed.value)return;await task(async()=>{const result=await props.execute({action:'clickhouse.change',database:props.database,entity:props.entity,change:change.value,confirmed:true});emit('submitted',result);emit('close')})}
 </script>

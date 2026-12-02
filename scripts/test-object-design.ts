@@ -34,6 +34,15 @@ try{
   await assert.rejects(execute({action:'mongo.insert',database,entity:'items',documents:['{"name":1}'],confirmed:true}))
   const baseline=(await execute({action:'mongo.collectionDesign',database,entity:'items'})).collectionDesign!
   assert(baseline.writable);assert.match(baseline.settings.validator,/\$jsonSchema/)
+  await execute({action:'mongo.alterCollection',database,entity:'items',baseline,settings:baseline.settings,confirmed:true})
+  const unchanged=(await execute({action:'mongo.collectionDesign',database,entity:'items'})).collectionDesign!
+  assert.equal(unchanged.revision,baseline.revision)
+  await execute({action:'mongo.alterCollection',database,entity:'items',baseline:unchanged,settings:{...unchanged.settings,validationAction:'warn'},confirmed:true})
+  const changed=(await execute({action:'mongo.collectionDesign',database,entity:'items'})).collectionDesign!
+  assert.equal(changed.settings.validator,baseline.settings.validator)
+  assert.equal(changed.settings.validationLevel,baseline.settings.validationLevel)
+  assert.equal(changed.settings.validationAction,'warn')
+  await execute({action:'mongo.alterCollection',database,entity:'items',baseline:changed,settings:{...changed.settings,validationAction:'error'},confirmed:true})
   await execute({action:'mongo.createIndex',database,entity:'items',keys:'{"name":1}',options:'{"name":"name_1","unique":true}',confirmed:true})
   await assert.rejects(execute({action:'mongo.alterCollection',database,entity:'items',baseline,settings:newCollectionSettings(),confirmed:true}),/结构已变化/)
   const fresh=(await execute({action:'mongo.collectionDesign',database,entity:'items'})).collectionDesign!
@@ -139,6 +148,14 @@ try{
    assert.equal((await execute({action:'mysql.query',database,sql:'SELECT note FROM items WHERE id=1'})).rows[0]?.note,'original')
    await execute({action:alterAction,database,entity:'items',baseline:advancedAfter,changes:[{kind:'drop-check',name:'valid_region'}],confirmed:true})
    assert(!(await execute({action:readAction,database,entity:'items'})).tableDesign!.constraints.some(c=>c.name==='valid_region'))
+   await assert.rejects(execute({action:'mysql.renameTable',database,entity:'items',newName:'renamed_items'}),/CONFIRMATION_REQUIRED/)
+   await assert.rejects(execute({action:'mysql.renameTable',database,entity:'items',newName:'parent',confirmed:true}))
+   await execute({action:'mysql.renameTable',database,entity:'items',newName:'renamed_items',confirmed:true})
+   assert.equal((await execute({action:'mysql.query',database,sql:'SELECT note FROM renamed_items WHERE id=1'})).rows[0]?.note,'original')
+   await assert.rejects(execute({action:'mysql.query',database,sql:'SELECT note FROM items'}))
+   const renamed=(await execute({action:readAction,database,entity:'renamed_items'})).tableDesign!
+   assert(renamed.indexes.some(i=>i.name==='note_idx'))
+   await execute({action:'mysql.renameTable',database,entity:'renamed_items',newName:'items',confirmed:true})
    console.log(kind+' native composite primary-key change, lossless column reorder, CHECK enforcement and drop passed')
 
   }

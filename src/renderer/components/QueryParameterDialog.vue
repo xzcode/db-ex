@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {ref} from 'vue'
 import {t,localize} from '../i18n'
 type Parameter={name:string;type:'string'|'number'|'boolean'|'null';value:string}
@@ -27,7 +28,7 @@ function apply(){
   })
   if(props.named&&(new Set(rows.value.map(r=>r.name)).size!==rows.value.length||rows.value.some(r=>!r.name||['__proto__','constructor','prototype'].includes(r.name))))throw Error('参数名称无效或重复')
   emit('apply',JSON.stringify(props.named?Object.fromEntries(rows.value.map((r,i)=>[r.name,values[i]])):values))
- }catch(e){error.value=e instanceof Error?e.message:String(e)}
+ }catch(e){error.value=displayOperationError(e)}
 }
 </script>
 <template>

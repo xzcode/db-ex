@@ -144,6 +144,41 @@ try {
   assert.equal(sqlite.data.rows[0].value,'7')
   assert.deepEqual(sqlite.data.sqliteTypes[0],['INTEGER','TEXT'])
   assert.equal(sqlite.readOnly,true)
+  // Verify the real main-owned confirmation, not only a renderer mock.
+  const confirmSession=await page.evaluate(filePath=>window.dbex.connectTemporary({name:'Confirmation smoke',kind:'sqlite',host:'',port:0,filePath,ssh:{enabled:false},tls:{enabled:false}}),sqlitePath)
+  try{
+    const invoke=async(fn,arg,accept)=>{
+      const child=application.waitForEvent('window',{timeout:15000})
+      const result=page.evaluate(fn,arg).then(value=>({value}),error=>({error:String(error)}))
+      const modal=await child
+      await modal.locator('a[href="https://dbex-confirm.invalid/'+(accept?'accept':'cancel')+'"]').waitFor({timeout:15000})
+      assert.equal(await modal.evaluate(()=>typeof window.dbex),'undefined')
+      await modal.locator('a[href="https://dbex-confirm.invalid/'+(accept?'accept':'cancel')+'"]').click()
+      return await result
+    }
+    const declined=await invoke(id=>window.dbex.setWriteAccess(id,true),confirmSession.id,false)
+    assert.match(declined.error||'',/CONFIRMATION_CANCELLED: DBEX_USER_DECLINED/)
+    const accepted=await invoke(id=>window.dbex.setWriteAccess(id,true),confirmSession.id,true)
+    assert.equal(accepted.value?.writable,true)
+    const sql=Array.from({length:400},(_,i)=>'-- preview '+i).join('\\n')+'\\nCREATE TABLE confirm_smoke(id INTEGER)'
+    const child=application.waitForEvent('window',{timeout:15000})
+    const declinedWrite=page.evaluate(({id,sql})=>window.dbex.execute(id,{action:'mysql.query',sql,confirmed:true}),{id:confirmSession.id,sql}).then(value=>({value}),error=>({error:String(error)}))
+    const modal=await child
+    await modal.locator('pre.code').waitFor({timeout:15000})
+    assert((await modal.locator('pre.code').textContent()).includes('-- preview 399'))
+    assert((await modal.locator('pre.code').textContent()).includes('CREATE TABLE confirm_smoke'))
+    assert(await modal.locator('pre.code').evaluate(el=>el.scrollHeight>el.clientHeight))
+    await modal.locator('a[href="https://dbex-confirm.invalid/copy"]').click()
+    assert.equal(await application.evaluate(({clipboard})=>clipboard.readText()),sql)
+    await modal.locator('a[href="https://dbex-confirm.invalid/cancel"]').click()
+    assert.match((await declinedWrite).error||'',/CONFIRMATION_CANCELLED: DBEX_USER_DECLINED/)
+    const before=await page.evaluate(id=>window.dbex.execute(id,{action:'mysql.query',sql:"SELECT name FROM sqlite_master WHERE name='confirm_smoke'"}),confirmSession.id)
+    assert.equal(before.rows.length,0)
+    const write=await invoke(id=>window.dbex.execute(id,{action:'mysql.query',sql:'CREATE TABLE confirm_smoke(id INTEGER)',confirmed:true}),confirmSession.id,true)
+    assert.equal(write.error,undefined)
+    const after=await page.evaluate(id=>window.dbex.execute(id,{action:'mysql.query',sql:"SELECT name FROM sqlite_master WHERE name='confirm_smoke'"}),confirmSession.id)
+    assert.equal(after.rows[0]?.name,'confirm_smoke')
+  }finally{await page.evaluate(id=>window.dbex.disconnect(id),confirmSession.id)}
   // Exercise the actual packaged preload, scoped saved-query IPC and on-disk encryption.
   const queryFixture=await page.evaluate(async filePath=>{
     const profile=await window.dbex.saveConnection({name:'Saved query smoke',kind:'sqlite',host:'',port:0,filePath,ssh:{enabled:false},tls:{enabled:false}})

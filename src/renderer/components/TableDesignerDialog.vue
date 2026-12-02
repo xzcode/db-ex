@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {vDesignerDialog} from '../designer-dialog'
 import DesignerWindowControls from './DesignerWindowControls.vue'
 import {computed,onMounted,ref} from 'vue'
@@ -43,13 +44,13 @@ function addCheck(){checks.value.push(JSON.parse(JSON.stringify(check.value)));c
 function resetEditors(){index.value=JSON.parse(initialEditors.index);foreign.value=JSON.parse(initialEditors.foreign);check.value=JSON.parse(initialEditors.check)}
 const preview=computed(()=>{
  try{return {sql:createDesignStatements(kind.value,props.database,draft.value,options.value).join(';\n\n'),error:''}}
- catch(e){return {sql:'',error:e instanceof Error?e.message:String(e)}}
+ catch(e){return {sql:'',error:displayOperationError(e)}}
 })
 async function loadOptions(){
  if(!sqlFamily.value||busy.value)return
  busy.value=true;loadingOptions.value=true;error.value=''
  try{const result=await window.dbex.execute(props.session.id,{action:'mysql.databaseOptions'});if(!result.databaseOptions)throw Error('INVALID_DATABASE: 无法完整读取服务器创建选项');options.value=result.databaseOptions}
- catch(e){error.value=e instanceof Error?e.message:String(e)}finally{busy.value=false;loadingOptions.value=false}
+ catch(e){error.value=displayOperationError(e)}finally{busy.value=false;loadingOptions.value=false}
 }
 function addColumn(){
  const c=newTableColumn(kind.value)
@@ -71,7 +72,7 @@ function setAuto(c:TableColumnDraft){
  if(c.autoIncrement){for(const other of columns.value)if(other!==c)other.autoIncrement=false;c.key=true;c.nullable=false;c.defaultMode='none';c.defaultValue=''}
 }
 function move(index:number,offset:number){const next=index+offset;if(next<0||next>=columns.value.length)return;const a=columns.value[index]!;columns.value[index]=columns.value[next]!;columns.value[next]=a}
-async function unlock(){if(busy.value)return;busy.value=true;error.value='';try{const session=await window.dbex.setWriteAccess(props.session.id,true);writable.value=session.writable;emit('session',session)}catch(e){error.value=e instanceof Error?e.message:String(e)}finally{busy.value=false}}
+async function unlock(){if(busy.value)return;busy.value=true;error.value='';try{const session=await window.dbex.setWriteAccess(props.session.id,true);writable.value=session.writable;emit('session',session)}catch(e){error.value=displayOperationError(e)}finally{busy.value=false}}
 async function submit(){
  if(busy.value||!writable.value||props.session.transaction||!preview.value.sql||pendingEditors.value)return
  const definition=JSON.parse(JSON.stringify(draft.value)) as ExtendedTableDraft
@@ -79,24 +80,24 @@ async function submit(){
  try{
   await window.dbex.execute(props.session.id,clickHouse.value?{action:'clickhouse.createTable',database:props.database,definition,confirmed:true}:{action:'mysql.createTable',database:props.database,definition,confirmed:true})
   emit('created',definition.name)
- }catch(e){error.value=e instanceof Error?e.message:String(e)}finally{busy.value=false}
+ }catch(e){error.value=displayOperationError(e)}finally{busy.value=false}
 }
 onMounted(()=>{if(sqlFamily.value)void loadOptions()})
 </script>
 <template>
  <Teleport to="body"><div class="modal-backdrop" @keydown.esc.stop="close"><section v-designer-dialog class="dialog table-designer" role="dialog" aria-modal="true" :aria-label="t('新建表')">
   <header class="dialog-header"><div><span class="eyebrow">{{session.name}} / {{database}} · {{session.kind}}</span><h2>{{t('新建表')}}</h2></div><DesignerWindowControls/><button class="icon-button" :aria-label="t('关闭')" :disabled="busy" @click="close">×</button></header>
+  <div class="table-name-bar"><label class="field">{{t('表名称')}}<input v-model="name" :aria-label="t('表名称')" :disabled="busy" :maxlength="sqlFamily?64:200" autofocus/></label></div>
   <div class="object-designer-tabs"><button v-for="item in [{key:'fields',label:'字段'},{key:'indexes',label:'索引'},...(!clickHouse?[{key:'foreign',label:'外键'}]:[]),{key:'checks',label:'CHECK'},{key:'options',label:'表选项'},{key:'preview',label:'SQL 预览'}]" :key="item.key" :class="{active:tab===item.key}" @click="tab=item.key">{{t(item.label)}}</button></div>
   <div class="table-designer-body">
    <div v-if="!writable" class="editor-toolbar"><span class="muted-text">{{t('当前会话只读，请先点击右上角“启用写入”。')}}</span><button class="btn secondary small" :disabled="busy" @click="unlock">{{t('解锁此会话')}}</button></div>
    <p v-if="error" role="alert" class="inline-message error">{{localize(error)}}</p>
-   <div class="table-create-options" v-if="tab==='fields'||tab==='options'">
-    <label class="field">{{t('表名称')}}<input v-model="name" :aria-label="t('表名称')" :disabled="busy" :maxlength="sqlFamily?64:200" autofocus/></label>
+   <div class="table-create-options" v-if="tab==='options'">
     <label v-if="!sqlite" class="field">{{t('存储引擎')}}<select v-model="engine" :aria-label="t('存储引擎')" :disabled="busy||(sqlFamily&&!options)"><option v-if="sqlFamily" value="">{{t('服务器默认值')}}</option><option v-for="v in engines" :key="v" :value="v">{{v}}</option></select></label>
     <DatabaseEncodingFields v-if="sqlFamily" v-model:charset="charset" v-model:collation="collation" :options="options" :loading="loadingOptions" :disabled="busy" inherit/>
     <label v-if="!sqlite" class="field table-comment">{{t('表注释')}}<input v-model="comment" :aria-label="t('表注释')" maxlength="2048" :disabled="busy"/></label>
    </div>
-   <p v-if="sqlFamily&&!options&&!loadingOptions" class="helper">{{t('无法读取创建选项时可以使用服务器默认值。')}} <button class="btn secondary small" :disabled="busy" @click="loadOptions">{{t('刷新')}}</button></p>
+   <p v-if="tab==='options'&&sqlFamily&&!options&&!loadingOptions" class="helper">{{t('无法读取创建选项时可以使用服务器默认值。')}} <button class="btn secondary small" :disabled="busy" @click="loadOptions">{{t('刷新')}}</button></p>
    <template v-if="tab==='fields'"><div class="table-designer-toolbar"><strong>{{t('字段')}}</strong><button class="btn secondary small" type="button" :disabled="busy||columns.length>=500" @click="addColumn">＋ {{t('添加字段')}}</button><span class="muted-text">{{columns.length}} {{t('个字段')}}</span></div>
    <div class="table-designer-grid"><table><thead><tr><th>{{t('字段名称')}}</th><th>{{t('字段类型')}}</th><th>{{t('长度 / 精度')}}</th><th>{{t(clickHouse?'排序键':'主键')}}</th><th>NULL</th><th v-if="!clickHouse">{{t('自增')}}</th><th v-if="sqlFamily">UNSIGNED</th><th>{{t('默认值')}}</th><th v-if="!sqlite">{{t('注释')}}</th><th>{{t('操作')}}</th></tr></thead><tbody>
     <tr v-for="(column,i) in columns" :key="i">
@@ -125,8 +126,9 @@ onMounted(()=>{if(sqlFamily.value)void loadOptions()})
    </template>
    <template v-else-if="tab==='checks'"><div class="design-record-grid"><table><thead><tr><th>{{t('约束名称')}}</th><th>{{t('定义')}}</th><th>{{t('操作')}}</th></tr></thead><tbody><tr v-for="(c,n) in checks" :key="n"><td>{{c.name}}</td><td>{{c.expression||(c.column+' '+c.operator+' '+c.value)}}</td><td><button class="btn danger-text small" :disabled="busy" @click="checks.splice(n,1)">{{t('移除')}}</button></td></tr></tbody></table></div><DesignCheckFields v-model="check" :fields="fieldNames" :disabled="busy"/><div class="design-toolbar"><button class="btn secondary" :disabled="busy||!check.name||(!check.column&&!check.expression)" @click="addCheck">{{t('新建 CHECK')}}</button></div></template>
    <template v-else-if="tab==='options'&&clickHouse"><ClickHouseDesignFields v-model="chOptions" :engine="engine" :fields="fieldNames" :disabled="busy"/><div class="design-property-grid"><strong>{{t('分区键')}}</strong><div class="design-checks"><label v-for="f in fieldNames" :key="f"><input v-model="partitionColumns" :value="f" type="checkbox" :disabled="busy"/>{{f}}</label></div></div></template>
-   <div class="table-create-preview"><strong>{{t('DDL 预览')}}</strong><pre v-if="preview.sql">{{preview.sql}};</pre><p v-else class="muted-text">{{name.trim()?localize(preview.error):t('输入表名并设置字段后预览 DDL。')}}</p></div>
+   <div v-if="tab==='preview'" class="table-create-preview"><strong>{{t('DDL 预览')}}</strong><pre v-if="preview.sql">{{preview.sql}};</pre><p v-else class="muted-text">{{name.trim()?localize(preview.error):t('输入表名并设置字段后预览 DDL。')}}</p></div>
   </div>
+  <p v-if="name.trim()&&!preview.sql&&tab!=='preview'" class="helper" style="margin:0 16px 8px">{{localize(preview.error)}}</p>
   <div v-if="pendingEditors" class="design-toolbar designer-pending-input"><span>{{t('索引或约束仍有未添加的输入。')}}</span><button class="btn secondary small" :disabled="busy" @click="resetEditors">{{t('清空未添加的输入')}}</button></div>
   <footer class="dialog-footer"><button class="btn secondary" :disabled="busy" @click="close">{{t('取消')}}</button><button class="btn primary" :disabled="busy||!writable||session.transaction||!preview.sql||pendingEditors" @click="submit">{{t('创建表')}}</button></footer>
  </section></div></Teleport>
@@ -136,7 +138,7 @@ onMounted(()=>{if(sqlFamily.value)void loadOptions()})
 .table-designer-body{flex:1;min-height:0;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
 .table-create-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.table-create-options .field{display:flex;flex-direction:column;gap:4px;min-width:0}.table-comment{grid-column:1/-1}
 .table-designer-toolbar{display:flex;align-items:center;gap:10px;font-size:12px}.table-designer-toolbar strong{font-size:13px}
-.table-designer-grid{min-height:116px;max-height:310px;overflow:auto;border:1px solid var(--border)}
+.table-name-bar{padding:8px 16px;border-bottom:1px solid var(--border)}.table-name-bar .field{display:flex;align-items:center;gap:10px}.table-name-bar input{width:min(440px,65%);min-width:0}.table-designer-grid{min-height:116px;flex:1;overflow:auto;border:1px solid var(--border)}
 .table-designer-grid table{border-collapse:collapse;min-width:860px;width:100%;text-align:start;font-size:12px}.table-designer-grid th,.table-designer-grid td{padding:5px;border-bottom:1px solid var(--border-soft);text-align:start;vertical-align:middle;white-space:nowrap}.table-designer-grid th{position:sticky;top:0;background:var(--panel-raised);user-select:none}.table-designer-grid input:not([type=checkbox]),.table-designer-grid select{width:100%;min-width:86px;box-sizing:border-box;font-size:12px}.table-designer-grid td:first-child{min-width:115px}.table-designer-grid td:nth-child(3){width:88px}.table-designer-grid .table-check{text-align:center}.table-designer-grid .table-check input{width:auto;min-width:0}.default-cell{display:flex;flex-direction:column;gap:4px;min-width:100px}.table-row-actions{display:flex;gap:3px}
 .table-create-preview{flex:1;min-height:120px;display:flex;flex-direction:column;gap:7px;font-size:12px}.table-create-preview pre{flex:1;min-height:86px;overflow:auto;padding:10px;border:1px solid var(--border);background:var(--input);font:12px ui-monospace,monospace;white-space:pre-wrap;margin:0}.table-designer-body>.helper{margin:0}
 </style>

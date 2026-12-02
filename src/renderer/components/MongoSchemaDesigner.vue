@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {computed,ref,watch} from 'vue'
 import {t,localize} from '../i18n'
 import {addMongoJsonSchema,addMongoSchemaField,addMongoSchemaItems,mongoBsonTypes,mongoSchemaEditableKeywords,mongoSchemaLocations,mongoSchemaNodes,mongoSchemaObject,mongoSchemaPathKey,parseMongoSchemaJson,parseMongoValidator,removeMongoSchemaField,renameMongoSchemaField,setMongoSchemaRequired,updateMongoSchemaKeywords,type MongoJson,type MongoSchemaKeyword,type MongoSchemaPath} from '../../shared/mongo-schema'
@@ -6,7 +7,7 @@ const props=defineProps<{modelValue:string;disabled?:boolean}>()
 const emit=defineEmits<{'update:modelValue':[value:string];pending:[value:boolean];validity:[value:boolean]}>()
 const selectedPath=ref<MongoSchemaPath>(),rootPath=ref<MongoSchemaPath>(),error=ref(''),pending=ref(false),name=ref(''),required=ref(false)
 const changes=ref<Partial<Record<MongoSchemaKeyword,string>>>({}),newField=ref(''),newType=ref('string')
-const parsed=computed(()=>{try{return {document:parseMongoValidator(props.modelValue),error:''}}catch(e){return {document:undefined,error:e instanceof Error?e.message:String(e)}}})
+const parsed=computed(()=>{try{return {document:parseMongoValidator(props.modelValue),error:''}}catch(e){return {document:undefined,error:displayOperationError(e)}}})
 const locations=computed(()=>parsed.value.document?mongoSchemaLocations(parsed.value.document):[])
 watch(()=>parsed.value.error,error=>emit('validity',!error),{immediate:true})
 const rows=computed(()=>{try{return parsed.value.document&&rootPath.value?mongoSchemaNodes(parsed.value.document,rootPath.value):[]}catch{return []}})
@@ -50,11 +51,11 @@ function applyFields(){
    if(required.value!==row.required)next=setMongoSchemaRequired(next,row.parentPath,name.value,required.value)
   }
   selectedPath.value=path;setPending(false);changes.value={};error.value='';emit('update:modelValue',next)
- }catch(e){error.value=e instanceof Error?e.message:String(e)}
+ }catch(e){error.value=displayOperationError(e)}
 }
 function edit(operation:()=>string,nextPath?:MongoSchemaPath){
  if(props.disabled||pending.value)return
- try{const next=operation();if(nextPath)selectedPath.value=nextPath;error.value='';newField.value='';emit('update:modelValue',next)}catch(e){error.value=e instanceof Error?e.message:String(e)}
+ try{const next=operation();if(nextPath)selectedPath.value=nextPath;error.value='';newField.value='';emit('update:modelValue',next)}catch(e){error.value=displayOperationError(e)}
 }
 function addField(){if(selectedPath.value)edit(()=>addMongoSchemaField(props.modelValue,selectedPath.value!,newField.value,newType.value),[...selectedPath.value,'properties',newField.value])}
 function removeField(){const row=selected.value;if(row?.parentPath&&row.property!==undefined)edit(()=>removeMongoSchemaField(props.modelValue,row.parentPath!,row.property!),row.parentPath)}

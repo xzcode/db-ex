@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../shared/confirmation-cancel"
 import { databaseCapabilities } from '../shared/database-capabilities'
 import { t, localize } from './i18n'
 import brandLogo from '../../build/icon-brand.png'
@@ -20,6 +21,10 @@ import {openGlobalInspector} from './inspector-preferences'
 import SavedQueryEditor from './components/SavedQueryEditor.vue'
 import ClickHouseWorkbench from './components/ClickHouseWorkbench.vue'
 import {queryFolder,isQueryFolder,folderQueryMode,savedQueryNode,querySummary,type QueryMode,type QuerySummary} from '../shared/saved-query'
+import {mysqlCategoryNodes,mysqlPhysicalCategory,mysqlProgramKind} from '../shared/mysql-catalog'
+import {isMysqlFamily} from '../shared/relational-capabilities'
+import {designIdentifier} from '../shared/table-designer'
+import ObjectTreeIcon from './components/ObjectTreeIcon.vue'
 import { mongoCategory, mongoCategoryNodes } from '../shared/mongo-catalog'
 import { protectedDatabase,canCreateObject,canDesignObject } from '../shared/database-admin'
 import PreferencesDialog from './components/PreferencesDialog.vue'
@@ -49,13 +54,7 @@ const sessions = ref<SessionInfo[]>([])
 const explorers = reactive<Record<string, ExplorerState>>({})
 const current = ref<string | null>(null)
 const activeSession = computed(() => sessions.value.find(item => item.id === current.value))
-function expandable(node:ExplorerNode) { return isQueryFolder(node)||node.kind==='database' || node.kind==='mongo-category' && !!mongoCategory(node.category)?.expandable }
-function nodeIcon(node:ExplorerNode) {
-  if(node.kind==='saved-query')return '▤'
-  if(node.kind==='query-folder')return '▤'
-  if(node.kind==='mongo-category')return mongoCategory(node.category)?.icon||'▦'
-  return node.kind==='database'?'▤':node.kind==='view'?'◉':node.kind==='mongo-indexes'?'A–Z':node.kind==='mongo-function'?'ƒ':node.kind==='gridfs-bucket'?'▣':node.kind==='keyspace'?'⬡':'▦'
-}
+function expandable(node:ExplorerNode) { return node.kind==='sql-category'&&node.sqlCategory!=='backups'||isQueryFolder(node)||node.kind==='database' || node.kind==='mongo-category' && !!mongoCategory(node.category)?.expandable }
 type DatabaseMode='create'|'drop'|'search'|'import'|'export'|'schema'
 const dbMenu=ref<{sessionId:string;node?:ExplorerNode;x:number;y:number}>()
 const dbMenuHost=ref<HTMLElement>()
@@ -75,6 +74,8 @@ function openMigration(mode:MigrationMode,session=activeSession.value,database?:
 const nativeDialog=ref<{sessionId:string;database:string;task?:NativeToolTask;entity?:string}>()
 const nativeSession=computed(()=>sessions.value.find(item=>item.id===nativeDialog.value?.sessionId))
 const dbDialog=ref<{sessionId:string;database:string;mode:DatabaseMode;entity?:string;afterSelect?:'structure'}>()
+const eventDialog=ref<{title:string;sql:string;loading:boolean;error:string}>()
+function copyEventDefinition(){if(eventDialog.value?.sql)void window.dbex.copyText(eventDialog.value.sql)}
 const programDialog=ref<{sessionId:string;database:string;kind?:ProgramKind;entity?:string}>()
 const programDialogSession=computed(()=>sessions.value.find(s=>s.id===programDialog.value?.sessionId))
 const tableDialog=ref<{sessionId:string;database:string;entity?:string}>()
@@ -117,7 +118,7 @@ function persistWorkspace(){if(restoringWorkspace)return;try{localStorage.setIte
 watch(workspaceSnapshot,persistWorkspace,{deep:true})
 function ordinarySessionBusy(state?:ExplorerState){return !!state&&(state.busy||state.loading.size>0||!!state.baseBusy||!!state.externalQueryTasks?.size||state.tabs.some(tab=>tab.busy))}
 function sessionBusy(state?:ExplorerState){return ordinarySessionBusy(state)||!!state?.catalogBusy}
-function catalogInspectorBlocked(id:string){return busy.value||ordinarySessionBusy(explorers[id])||!!dbDialog.value||!!nativeDialog.value||!!cliDialog.value||!!objectDialog.value||!!programDialog.value||!!tableDialog.value||!!migrationDialog.value||dbMenu.value?.sessionId===id}
+function catalogInspectorBlocked(id:string){return busy.value||ordinarySessionBusy(explorers[id])||!!dbDialog.value||!!nativeDialog.value||!!cliDialog.value||!!objectDialog.value||!!eventDialog.value||!!programDialog.value||!!tableDialog.value||!!migrationDialog.value||dbMenu.value?.sessionId===id}
 function selectCatalogObject(id:string,node?:ExplorerNode){const state=explorers[id];if(state)state.catalogSelection=node}
 function workbenchTabChanged(id:string,tab:WorkbenchTab,objectId?:string){
  const state=explorers[id];if(!state)return
@@ -151,8 +152,14 @@ function openObject(state:ExplorerState,node:ExplorerNode,tab?:WorkbenchTab){
 }
 function activateObject(id:string,node:ExplorerNode){const state=explorers[id];if(!state||sessionBusy(state))return;openObject(state,node)}
 function activateCatalog(id:string){const state=explorers[id];if(!state||sessionBusy(state))return;showCatalog(state);if(state.catalog)void loadCatalog(id,state.catalog)}
-function catalogNodes(state?:ExplorerState):ExplorerNode[]{return !state?[]:state.catalog?(state.children[state.catalog.id]||[]).filter(node=>state.catalog?.kind!=='database'||node.kind!=='query-folder'):state.roots}
-function objectTabTitle(node:ExplorerNode){return node.kind==='mongo-category'||node.kind==='database-query'||node.kind==='query-folder'||node.kind==='saved-query'&&!node.queryId?t(node.label):node.label}
+function catalogNodes(state?:ExplorerState):ExplorerNode[]{
+ if(!state)return []
+ if(!state.catalog)return state.roots
+ const children=state.children[state.catalog.id]||[]
+ if(state.catalog.kind==='database'&&children.some(n=>n.kind==='sql-category'))return children.filter(n=>n.sqlCategory==='tables'||n.sqlCategory==='views').flatMap(n=>state.children[n.id]||[])
+ return children.filter(node=>state.catalog?.kind!=='database'||node.kind!=='query-folder')
+}
+function objectTabTitle(node:ExplorerNode){return node.kind==='sql-category'||node.kind==='mongo-category'||node.kind==='database-query'||node.kind==='query-folder'||node.kind==='saved-query'&&!node.queryId?t(node.label):node.label}
 function objectTabTooltip(node:ExplorerNode,session:SessionInfo){return objectTabTitle(node)+(node.database?'@'+node.database:'')+' ('+session.name+')'}
 async function closeObject(id:string,objectId:string){
  const state=explorers[id];if(!state||sessionBusy(state))return
@@ -176,11 +183,31 @@ async function loadCatalog(id:string,node:ExplorerNode,force=false){
    const database=node.database||node.label
    let children:ExplorerNode[]
    if(isQueryFolder(node))children=session.connectionId?(await window.dbex.listSavedQueries(id,database,folderQueryMode(node))).map(savedQueryNode):[]
-   else{
+   else if(isMysqlFamily(session.kind)&&(node.kind==='database'||node.kind==='sql-category'&&(node.sqlCategory==='tables'||node.sqlCategory==='views'))){
+     const root=state.roots.find(n=>n.database===database)
+     if(!root)return
+     const folders=mysqlCategoryNodes(database),first=!state.children[root.id]
+     const objects=await window.dbex.children(id,database,undefined,true)
+     if(explorers[id]!==state)return
+     state.children[root.id]=[...folders.filter(n=>n.sqlCategory!=='backups'),queryFolder(database,session.kind),...folders.filter(n=>n.sqlCategory==='backups')]
+     for(const folder of folders.filter(n=>n.sqlCategory==='tables'||n.sqlCategory==='views'))state.children[folder.id]=objects.filter(n=>mysqlPhysicalCategory(n)===folder.sqlCategory)
+     if(first&&state.expanded.includes(root.id))state.expanded=[...new Set([...state.expanded,folders[0]!.id])]
+     children=state.children[node.id]||[]
+   }else if(isMysqlFamily(session.kind)&&node.kind==='sql-category'){
+     const kind=mysqlProgramKind(node.sqlCategory)
+     if(kind){
+      const result=await window.dbex.execute(id,{action:'program.list',database,kind})
+      children=(result.programObjects||[]).map(item=>({id:JSON.stringify(['sql-program',database,item.kind,item.name]),kind:'sql-program',sqlCategory:node.sqlCategory,database,entity:item.name,label:item.name}))
+      if(result.nextOffset!==undefined)children.push({id:node.id+':more',kind:'sql-program',sqlCategory:node.sqlCategory,database,label:'更多对象…'})
+     }else if(node.sqlCategory==='events'){
+      const result=await window.dbex.execute(id,{action:'mysql.query',database,sql:'SELECT EVENT_NAME FROM information_schema.EVENTS WHERE EVENT_SCHEMA = ? ORDER BY EVENT_NAME LIMIT 500',parameters:[database],limit:500})
+      children=result.rows.map(row=>({id:JSON.stringify(['sql-event',database,row.EVENT_NAME]),kind:'sql-event',sqlCategory:'events',database,entity:row.EVENT_NAME,label:row.EVENT_NAME||'',readOnly:true}))
+     }else children=[]
+   }else{
      children=await window.dbex.children(id,database,node.category,true)
      if(node.kind==='database'&&session.kind!=='mongodb'&&session.kind!=='redis')children=[...children,queryFolder(database,session.kind)]
    }
-   if(explorers[id]===state){state.children[node.id]=children;if(state.catalog?.id===node.id){state.catalogSelection=children.find(n=>n.id===state.catalogSelection?.id);state.catalogRevision=(state.catalogRevision||0)+1}}
+   if(explorers[id]===state){state.children[node.id]=children;if(state.catalog?.id===node.id){state.catalogSelection=catalogNodes(state).find(n=>n.id===state.catalogSelection?.id);state.catalogRevision=(state.catalogRevision||0)+1}}
  }catch(reason){if(explorers[id]===state)error.value=messageOf(reason)}
  finally{if(explorers[id]===state)state.loading.delete(node.id)}
 }
@@ -221,6 +248,10 @@ async function restorePosition(session:SessionInfo,position:WorkspacePosition|un
   await loadCatalog(session.id,root)
   const children=state.children[root.id]||[];state.expanded=[...new Set([...state.expanded,root.id])]
   let found=matchWorkspaceNode(children,desired)
+  if(isMysqlFamily(session.kind)&&!found){
+    const folder=children.find(n=>n.kind==='sql-category'&&n.sqlCategory===mysqlPhysicalCategory(desired as unknown as ExplorerNode))
+    if(folder){await loadCatalog(session.id,folder);state.expanded=[...new Set([...state.expanded,folder.id])];state.catalog=folder;found=matchWorkspaceNode(state.children[folder.id]||[],desired)}
+  }
   if(session.kind==='mongodb'&&!found){
     const category=categoryForNode(desired)
     const folder=children.find(n=>n.kind==='mongo-category'&&n.category===category)
@@ -235,7 +266,7 @@ async function restorePosition(session:SessionInfo,position:WorkspacePosition|un
   else{showCatalog(state,found||root);if(found&&expandable(found))await loadCatalog(session.id,found)}
 }
 
-function messageOf(reason: unknown) { return reason instanceof Error ? reason.message : String(reason) }
+function messageOf(reason: unknown) { return displayOperationError(reason) }
 async function task<T>(callback: () => Promise<T>): Promise<T | undefined> {
   if (busy.value) return undefined
   busy.value = true; error.value = ''; notice.value = ''
@@ -331,7 +362,7 @@ function outsideMenu(event:PointerEvent){if(dbMenu.value&&!dbMenuHost.value?.con
 function menuKey(event:KeyboardEvent){if(event.key==='Escape')closeDbMenu()}
 async function showDbMenu(event:MouseEvent|KeyboardEvent,node?:ExplorerNode,sessionId=current.value||''){
   const session=sessions.value.find(item=>item.id===sessionId)
-  if(!session||databaseCapabilities(session.kind).browser==='keyspace'||busy.value||ordinarySessionBusy(explorers[session.id])||dbDialog.value||nativeDialog.value||objectDialog.value||tableDialog.value||programDialog.value||migrationDialog.value)return
+  if(!session||databaseCapabilities(session.kind).browser==='keyspace'||busy.value||ordinarySessionBusy(explorers[session.id])||dbDialog.value||nativeDialog.value||objectDialog.value||tableDialog.value||eventDialog.value||programDialog.value||migrationDialog.value)return
   if(node&&node.kind!=='database'&&!objectMenu(session.kind,node,!!session.connectionId,session.transaction).length)return
   if((!node||node.kind==='database')&&sessionBusy(explorers[session.id]))return
   event.preventDefault();event.stopPropagation()
@@ -346,8 +377,9 @@ async function showDbMenu(event:MouseEvent|KeyboardEvent,node?:ExplorerNode,sess
   }
 }
 function clearDatabase(state:ExplorerState,database:string){
+  const known=[...state.roots,...Object.values(state.children).flat()]
   for(const key of Object.keys(state.children)){
-    const root=state.roots.find(item=>item.id===key)
+    const root=known.find(item=>item.id===key)
     if(root?.database===database||state.children[key]?.some(item=>item.database===database)){
       delete state.children[key];state.expanded=state.expanded.filter(id=>id!==key)
     }
@@ -405,7 +437,8 @@ async function catalogQueryAction(id:string,action:'copy'|'delete'|'export'|'exp
  if(ok)await loadCatalog(id,folder,true)
 }
 function objectParent(state:ExplorerState,session:SessionInfo,node:ExplorerNode){
- if(node.kind==='database'||expandable(node))return node
+ if(node.kind==='database'||node.kind==='sql-category'||expandable(node))return node
+ if(isMysqlFamily(session.kind)&&mysqlPhysicalCategory(node))return Object.values(state.children).flat().find(n=>n.kind==='sql-category'&&n.database===node.database&&n.sqlCategory===mysqlPhysicalCategory(node))||state.roots.find(n=>n.database===node.database)
  if(isQueryFolder(node)||node.kind==='saved-query')return session.kind==='redis'?undefined:actualQueryFolder(state,node.database||'',session.kind,node.queryMode||'sql')
  return Object.values(state.children).flat().find(n=>n.kind==='mongo-category'&&n.database===node.database&&n.category===(node.kind==='view'?'views':node.kind==='mongo-indexes'?'indexes':node.kind==='mongo-function'?'functions':node.kind==='gridfs-bucket'?'gridfs':'collections'))||state.roots.find(n=>n.database===node.database)
 }
@@ -435,7 +468,7 @@ function openPrograms(id:string,node?:ExplorerNode){
  const state=explorers[id],session=sessions.value.find(s=>s.id===id),scope=node||state?.catalog||state?.selected
  if(!state||!session||!scope?.database||!programKinds(session.kind).length||session.transaction||busy.value||ordinarySessionBusy(state))return
  if(state.tabs.some(tab=>tab.node.database===scope.database&&tab.dirty)){error.value='请先保存或关闭已修改的查询。';return}
- closeDbMenu();programDialog.value={sessionId:id,database:scope.database,...(node?.kind==='view'&&node.entity?{kind:'view' as const,entity:node.entity}:{})}
+ closeDbMenu();const kind=scope.kind==='view'?'view':mysqlProgramKind(scope.sqlCategory);programDialog.value={sessionId:id,database:scope.database,...(kind?{kind,entity:scope.entity}:{})}
 }
 async function programChanged(name:string,kind:ProgramKind){
  const dialog=programDialog.value;if(!dialog)return
@@ -443,7 +476,8 @@ async function programChanged(name:string,kind:ProgramKind){
  if(!state||!root)return
  if(kind==='view')state.tabs=state.tabs.filter(tab=>tab.dirty||tab.node.kind!=='view'||tab.node.database!==dialog.database||tab.node.entity!==name)
  if(state.activeObject&&!state.tabs.some(tab=>tab.node.id===state.activeObject))state.activeObject=undefined
- if(state.children[root.id]||state.catalog?.database===dialog.database)await loadCatalog(dialog.sessionId,root,true)
+ if(kind==='view'&&(state.children[root.id]||state.catalog?.database===dialog.database))await loadCatalog(dialog.sessionId,root,true)
+ else{const folder=state.children[root.id]?.find(n=>mysqlProgramKind(n.sqlCategory)===kind);if(folder&&state.children[folder.id])await loadCatalog(dialog.sessionId,folder,true)}
  notice.value='操作已完成'
 }
 function openDesignObject(id:string,node?:ExplorerNode){
@@ -466,6 +500,7 @@ async function tableCreated(name:string){
  }
  state.expanded=[...new Set([...state.expanded,root.id])]
  let parent=root
+ if(isMysqlFamily(session.kind)){if(!state.children[root.id])await loadCatalog(dialog.sessionId,root);parent=state.children[root.id]?.find(n=>n.sqlCategory==='tables')||root;state.expanded=[...new Set([...state.expanded,parent.id])]}
  if(session.kind==='mongodb'){
   if(!state.children[root.id])await loadCatalog(dialog.sessionId,root)
   parent=state.children[root.id]?.find(n=>n.category==='collections')||mongoCategoryNodes(dialog.database).find(n=>n.category==='collections')!
@@ -504,7 +539,7 @@ async function runObjectMenu(action:ObjectMenuAction){
  if(action==='programs'||action==='design-program'){openPrograms(id,node);return}
  if(action==='design-table'||action==='design-collection'){openDesignObject(id,node);return}
  if(action==='create-table'||action==='create-collection'){openCreateObject(id,node);return}
- if(action==='rename-collection'||action==='drop-collection'||action==='clear-collection'){
+ if(action==='rename-table'||action==='rename-collection'||action==='drop-collection'||action==='clear-collection'){
   if(state.tabs.some(tab=>tab.node.database===database&&tab.node.entity===entity&&tab.dirty)){error.value='请先保存或关闭已修改的查询。';return}
   objectDialog.value={sessionId:id,node,mode:action};return
  }
@@ -536,6 +571,11 @@ async function objectChanged(name?:string){
   if(state.activeObject&&!state.tabs.some(tab=>tab.node.id===state.activeObject))showCatalog(state)
  }
  const root=state.roots.find(n=>n.database===database)
+ if(dialog.mode==='rename-table'){
+  const parent=objectParent(state,session,node)
+  if(parent){state.expanded=[...new Set([...state.expanded,...(root?[root.id]:[]),parent.id])];showCatalog(state,parent);await loadCatalog(dialog.sessionId,parent,true);state.catalogSelection=catalogNodes(state).find(n=>n.entity===name)}
+  notice.value='操作已完成';return
+ }
  if(root&&dialog.mode==='create-collection'){
   state.expanded=[...new Set([...state.expanded,root.id])]
   if(!state.children[root.id])await loadCatalog(dialog.sessionId,root)
@@ -601,6 +641,13 @@ async function toggleRoot(node: ExplorerNode,fromList=false,id=current.value||''
   const state=explorers[id],session=sessions.value.find(item=>item.id===id)
   if(!session||!state||sessionBusy(state))return
   current.value=id
+  if(node.kind==='sql-category'&&node.sqlCategory==='backups'&&node.database){nativeDialog.value={sessionId:id,database:node.database};return}
+  if(node.kind==='sql-program'){openPrograms(id,node);return}
+  if(node.kind==='sql-event'&&isMysqlFamily(session.kind)&&node.database&&node.entity){
+   const detail={title:node.label,sql:'',loading:true,error:''};eventDialog.value=detail
+   try{const result=await window.dbex.execute(id,{action:'mysql.query',database:node.database,sql:'SHOW CREATE EVENT '+designIdentifier(session.kind,node.database)+'.'+designIdentifier(session.kind,node.entity),limit:1});if(eventDialog.value?.title===detail.title){eventDialog.value.sql=result.rows[0]?.['Create Event']||result.rows[0]?.['Create event']||'';if(!eventDialog.value.sql)eventDialog.value.error='无可见对象'}}catch(e){if(eventDialog.value?.title===detail.title)eventDialog.value.error=messageOf(e)}finally{if(eventDialog.value?.title===detail.title)eventDialog.value.loading=false}
+   return
+  }
   if(!expandable(node)){
     if(node.kind==='keyspace'){state.selected=node;state.catalogVisible=false;return}
     if(node.kind==='saved-query'&&node.database&&node.queryMode&&session.kind!=='redis')state.catalog=actualQueryFolder(state,node.database,session.kind,node.queryMode)
@@ -686,7 +733,7 @@ onBeforeUnmount(() => { stopResize?.(); window.removeEventListener('pointerdown'
     <nav v-if="session.kind!=='redis'" class="object-tabbar" :aria-label="t('对象')">
       <button class="object-list-tab" type="button" :class="{active:explorers[session.id]?.catalogVisible}" :disabled="sessionBusy(explorers[session.id])" @click="activateCatalog(session.id)">{{ t('对象') }}</button>
       <div v-for="item in explorers[session.id]?.tabs||[]" :key="item.node.id" :class="['object-tab',{'active':explorers[session.id]?.activeObject===item.node.id,'has-color':!!sessionColor(session)}]" :style="colorStyle(sessionColor(session))">
-        <button class="object-tab-main" type="button" :title="objectTabTooltip(item.node,session)" :disabled="sessionBusy(explorers[session.id])" @click="activateObject(session.id,item.node)"><span class="catalog-object-icon" aria-hidden="true">{{ nodeIcon(item.node) }}</span><span class="ellipsis">{{ objectTabTitle(item.node) }}<template v-if="item.node.database">@{{ item.node.database }}</template></span><span v-if="item.dirty" class="object-dirty" aria-hidden="true">•</span></button>
+        <button class="object-tab-main" type="button" :title="objectTabTooltip(item.node,session)" :disabled="sessionBusy(explorers[session.id])" @click="activateObject(session.id,item.node)"><ObjectTreeIcon :node="item.node" class="catalog-object-icon"/><span class="ellipsis">{{ objectTabTitle(item.node) }}<template v-if="item.node.database">@{{ item.node.database }}</template></span><span v-if="item.dirty" class="object-dirty" aria-hidden="true">•</span></button>
         <button class="tab-close" type="button" :title="t('关闭')+' '+objectTabTitle(item.node)" :aria-label="t('关闭')+' '+objectTabTitle(item.node)" :disabled="sessionBusy(explorers[session.id])" @click="closeObject(session.id,item.node.id)">×</button>
       </div>
     </nav>
@@ -725,6 +772,7 @@ onBeforeUnmount(() => { stopResize?.(); window.removeEventListener('pointerdown'
     <NativeCliDialog v-if="cliDialog&&cliSession" :session="cliSession" :database="cliDialog.database" @close="cliDialog=undefined" @session="updateSession"/>
     <NativeToolDialog v-if="nativeDialog&&nativeSession" :session="nativeSession" :database="nativeDialog.database" :initial-task="nativeDialog.task" :initial-entity="nativeDialog.entity" @close="nativeDialog=undefined" @session="updateSession" @disconnect="removeSession(nativeSession.id);nativeDialog=undefined" />
     <DatabaseActionsDialog v-if="dbDialog && dbDialogSession" :session="dbDialogSession" :database="dbDialog.database" :mode="dbDialog.mode" :initial-entity="dbDialog.entity" :existing="explorers[dbDialog.sessionId]?.roots.map(item=>item.database || item.label) || []" @close="dbDialog=undefined" @changed="databaseChanged" @select="databaseObjectSelected" @session="updateSession" />
+    <Teleport to="body"><div v-if="eventDialog" class="modal-backdrop" @keydown.esc.stop="eventDialog=undefined"><section class="dialog" role="dialog" :aria-label="t('事件定义')" style="width:min(900px,90vw)"><header class="dialog-header"><h2>{{t('事件定义')}} · {{eventDialog.title}}</h2><button class="icon-button" @click="eventDialog=undefined">×</button></header><div class="dialog-body"><p v-if="eventDialog.loading">{{t('正在加载资源…')}}</p><p v-else-if="eventDialog.error" class="inline-message error">{{localize(eventDialog.error)}}</p><pre v-else style="white-space:pre-wrap;overflow:auto;max-height:60vh;user-select:text">{{eventDialog.sql}}</pre></div><footer class="dialog-footer"><button class="btn secondary" :disabled="!eventDialog.sql" @click="copyEventDefinition">{{t('复制')}}</button><button class="btn secondary" @click="eventDialog=undefined">{{t('关闭')}}</button></footer></section></div></Teleport>
     <ProgramDesignerDialog v-if="programDialog&&programDialogSession" :session="programDialogSession" :database="programDialog.database" :kind="programDialog.kind" :entity="programDialog.entity" @close="programDialog=undefined" @session="updateSession" @created="programChanged"/>
     <CollectionDesignerDialog v-if="tableDialog&&tableDialogSession?.kind==='mongodb'" :session="tableDialogSession" :database="tableDialog.database" :entity="tableDialog.entity" @close="tableDialog=undefined" @session="updateSession" @created="tableCreated"/>
     <TableAlterDialog v-else-if="tableDialog&&tableDialogSession&&tableDialog.entity" :session="tableDialogSession" :database="tableDialog.database" :entity="tableDialog.entity" @close="tableDialog=undefined" @session="updateSession" @created="tableCreated"/>

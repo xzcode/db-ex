@@ -3,9 +3,11 @@ import {isQueryFolder,folderQueryMode} from './saved-query'
 import {protectedDatabase,validateManagedCollection,canCreateObject,canDesignObject} from './database-admin'
 import {catalogInspection} from './catalog-inspection'
 import {migrationSupported} from './migration'
+import {mysqlProgramKind} from './mysql-catalog'
+import {isMysqlFamily} from './relational-capabilities'
 import {programKinds} from './program-design'
 import type {NativeToolTask} from './preferences'
-export type ObjectMenuAction='programs'|'design-program'|'open'|'inspect'|'ddl'|'structure'|'query'|'refresh'|'copy-name'|'copy-qualified'|'schema'|'import'|'export'|'design-table'|'design-collection'|'create-table'|'create-collection'|'rename-collection'|'drop-collection'|'clear-collection'|'query-copy'|'query-delete'|'query-rename'|'query-import'|'query-export'|'query-export-sql'|'index-target'|'sync-structure'|'transfer-data'|NativeToolTask
+export type ObjectMenuAction='programs'|'design-program'|'open'|'inspect'|'ddl'|'structure'|'query'|'refresh'|'copy-name'|'copy-qualified'|'schema'|'import'|'export'|'design-table'|'design-collection'|'create-table'|'create-collection'|'rename-table'|'rename-collection'|'drop-collection'|'clear-collection'|'query-copy'|'query-delete'|'query-rename'|'query-import'|'query-export'|'query-export-sql'|'index-target'|'sync-structure'|'transfer-data'|NativeToolTask
 export interface ObjectMenuItem {action:ObjectMenuAction;label:string;disabled?:boolean;danger?:boolean;divider?:boolean}
 export function ordinaryMongoCollection(name:string){try{validateManagedCollection(name);return true}catch{return false}}
 export function objectMenu(kind:DatabaseKind,node:ExplorerNode,saved:boolean,transaction=false):ObjectMenuItem[]{
@@ -23,6 +25,22 @@ export function objectMenu(kind:DatabaseKind,node:ExplorerNode,saved:boolean,tra
   add('query-export','导出查询',{disabled:!saved||!node.queryId,divider:true})
   if(node.queryMode==='sql')add('query-export-sql','导出 SQL',{disabled:!saved||!node.queryId})
   add('copy-name','复制名称',{divider:true});add('refresh','刷新');return items
+ }
+ if(isMysqlFamily(kind)&&node.kind==='sql-category'){
+  add('open','打开')
+  if(node.sqlCategory==='tables')add('create-table','新建表',{disabled:system||transaction})
+  if(mysqlProgramKind(node.sqlCategory))add('programs','视图与程序对象…',{disabled:system||transaction})
+  if(node.sqlCategory==='backups'){
+   add(kind==='mysql'?'mysql-backup':'mariadb-backup','备份',{disabled:transaction})
+   add(kind==='mysql'?'mysql-restore':'mariadb-restore','恢复',{disabled:system||transaction})
+  }else add('refresh','刷新',{divider:true})
+  return items
+ }
+ if(isMysqlFamily(kind)&&(node.kind==='sql-program'||node.kind==='sql-event')){
+  add('open','打开',{disabled:node.kind==='sql-program'&&transaction})
+  if(node.kind==='sql-program')add('design-program','设计',{disabled:system||transaction})
+  if(node.entity)add('copy-name','复制名称',{divider:true})
+  add('refresh','刷新');return items
  }
  if(folder&&mongo){
   const labels={collections:'打开集合列表',views:'打开视图列表',functions:'打开函数列表',indexes:'打开索引列表',gridfs:'打开存储桶列表',pipelines:'打开聚合管道列表',queries:'打开查询列表'}
@@ -42,6 +60,7 @@ export function objectMenu(kind:DatabaseKind,node:ExplorerNode,saved:boolean,tra
  add('inspect','对象信息');add('ddl','DDL')
  if(programKinds(kind).length){if(node.kind==='view')add('design-program','设计视图',{disabled:system||transaction});add('programs','视图与程序对象…',{disabled:system||transaction})}
  if(canDesignObject(kind,node))add(mongo?'design-collection':'design-table',mongo?'设计集合':'设计表',{disabled:transaction})
+ if(isMysqlFamily(kind)&&node.kind==='table'&&!node.objectType&&canDesignObject(kind,node))add('rename-table','重命名表',{disabled:transaction})
  if(!mongo&&['table','view'].includes(node.kind))add('create-table','新建表',{divider:true,disabled:!canCreateObject(kind,node)||transaction})
  if(mongo&&node.kind==='collection'){
   const managed=!system&&!node.readOnly&&!node.maintenanceRestricted&&!node.metrics?.some(m=>m.label==='已固定'&&m.value==='true')&&ordinaryMongoCollection(node.entity||'')

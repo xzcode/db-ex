@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {computed,nextTick,onBeforeUnmount,onMounted,ref,watch} from 'vue'
 import {t,localize} from '../i18n'
 import {migrationSupported,migrationPairSupported,migrationNativePair,migrationPolicies,migrationConditions,migrationRemaining,migrationPolicyLabel,type MigrationCondition,type MigrationPolicy,type MigrationCatalog,type MigrationJob,type MigrationMode,type MigrationPlan,type MigrationRequest,type MigrationObjectMap,type MigrationTemplate} from '../../shared/migration'
@@ -76,7 +77,7 @@ watch(templateId,()=>{if(selectedTemplate.value)templateName.value=selectedTempl
 async function act(fn:()=>Promise<void>){
  if(busy.value||active.value)return
  busy.value=true;error.value=''
- try{await fn()}catch(e){error.value=e instanceof Error?e.message:String(e)}finally{busy.value=false}
+ try{await fn()}catch(e){error.value=displayOperationError(e)}finally{busy.value=false}
 }
 async function catalog(which:'source'|'target',database?:string){
  const id=which==='source'?sourceId.value:targetId.value
@@ -128,18 +129,18 @@ async function execute(){
 }
 async function exportSql(){await act(async()=>{if(sqlPreview.value)await window.dbex.exportFile('db-ex-structure-sync.sql',sqlPreview.value,'text')})}
 async function removeHistory(){if(!displayedJob.value||displayedJob.value.state==='running')return;await act(async()=>{await window.dbex.removeMigrationHistory(displayedJob.value!.id);await poll()})}
-async function cancel(){if(!active.value)return;try{await window.dbex.cancelMigration(active.value.id)}catch(e){error.value=e instanceof Error?e.message:String(e)}}
+async function cancel(){if(!active.value)return;try{await window.dbex.cancelMigration(active.value.id)}catch(e){error.value=displayOperationError(e)}}
 let polling=false,timer:ReturnType<typeof setInterval>|undefined,closed=false
 async function poll(){
  if(polling||closed)return
  polling=true
  try{const result=await window.dbex.listMigrationJobs();if(!closed)jobs.value=result}
- catch(e){if(!closed)error.value=e instanceof Error?e.message:String(e)}
+ catch(e){if(!closed)error.value=displayOperationError(e)}
  finally{polling=false}
 }
 onMounted(async()=>{
  await poll()
- try{await reloadTemplates()}catch(e){error.value=e instanceof Error?e.message:String(e)}
+ try{await reloadTemplates()}catch(e){error.value=displayOperationError(e)}
  if(active.value){history.value=true}
  else if(sourceId.value)await act(()=>catalog('source'))
  if(!closed)timer=setInterval(()=>{void poll()},700)

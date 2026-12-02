@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ObjectTreeIcon from "./ObjectTreeIcon.vue"
 import {computed,ref,watch,onMounted,onBeforeUnmount} from 'vue'
 import {t,locale} from '../i18n'
 import {catalogWidths,setCatalogWidth} from '../catalog-widths'
@@ -39,7 +40,7 @@ function select(node:ExplorerNode){emit('select',node)}
 function menu(event:MouseEvent|KeyboardEvent,node:ExplorerNode){event.preventDefault();event.stopPropagation();emit('select',node);emit('menu',event,node)}
 const queryCatalog=computed(()=>isQueryFolder(props.node))
 const renameOpen=ref(false),renameValue=ref('')
-const columns=computed(()=>queryCatalog.value?queryColumns:props.node?.category==='collections'?collectionColumns:props.node?.kind==='database'&&(props.kind==='mysql'||props.kind==='mariadb'||props.kind==='clickhouse')?tableColumns:[nameColumn])
+const columns=computed(()=>queryCatalog.value?queryColumns:props.node?.category==='collections'?collectionColumns:(props.node?.kind==='database'||props.node?.sqlCategory==='tables'||props.node?.sqlCategory==='views')&&(props.kind==='mysql'||props.kind==='mariadb'||props.kind==='clickhouse')?tableColumns:[nameColumn])
 const activeColumn=computed(()=>columns.value.find(c=>c.key===sortKey.value)||nameColumn)
 const rows=computed(()=>sortedObjects(props.nodes,activeColumn.value,direction.value,query.value))
 const selectedNode=computed(()=>rows.value.find(n=>n.id===selected.value))
@@ -55,7 +56,7 @@ function value(node:ExplorerNode,column:CatalogColumn){
  return item.value
 }
 function open(node?:ExplorerNode){if(node&&!props.busy)emit('open',node)}
-function title(node:ExplorerNode){return node.kind==='mongo-category'||node.kind==='query-folder'?t(node.label):node.label}
+function title(node:ExplorerNode){return node.kind==='sql-category'||node.kind==='mongo-category'||node.kind==='query-folder'||node.kind==='sql-program'&&!node.entity?t(node.label):node.label}
 function rename(){if(!selectedNode.value)return;renameValue.value=selectedNode.value.label;renameOpen.value=true}
 function applyRename(){if(!selectedNode.value||!renameValue.value.trim())return;emit('queryAction','rename',selectedNode.value,renameValue.value);renameOpen.value=false}
 </script>
@@ -65,7 +66,7 @@ function applyRename(){if(!selectedNode.value||!renameValue.value.trim())return;
    <button class="btn secondary small" type="button" :disabled="busy||!selectedNode" @click="open(selectedNode)"><span aria-hidden="true">▱</span>{{ t('打开') }}</button>
    <button v-if="canCreateObject(kind,node)" class="btn secondary small" type="button" :disabled="busy||transaction" @click="emit('createObject')"><span aria-hidden="true">＋</span>{{t(kind==='mongodb'?'新建集合':'新建表')}}</button>
    <button v-if="canDesignObject(kind,selectedNode)" class="btn secondary small" type="button" :disabled="busy||transaction" @click="selectedNode&&emit('designObject',selectedNode)">{{t(kind==='mongodb'?'设计集合':'设计表')}}</button>
-   <button v-if="node?.database&&programKinds(kind).length&&!queryCatalog" class="btn secondary small" :disabled="busy||transaction" @click="emit('programs',selectedNode?.kind==='view'?selectedNode:undefined)">{{t('视图与程序对象')}}</button>
+   <button v-if="node?.database&&programKinds(kind).length&&!queryCatalog" class="btn secondary small" :disabled="busy||transaction" @click="emit('programs',selectedNode?.kind==='view'||selectedNode?.kind==='sql-program'?selectedNode:node)">{{t('视图与程序对象')}}</button>
    <button v-if="node?.database" class="btn secondary small" type="button" :disabled="busy" @click="emit('query')"><span aria-hidden="true">＋</span>{{ t('新建查询') }}</button>
    <template v-if="queryCatalog">
     <button class="btn secondary small" type="button" :disabled="busy||!selectedNode||!canSaveQueries" @click="rename">{{ t('重命名') }}</button>
@@ -86,7 +87,7 @@ function applyRename(){if(!selectedNode.value||!renameValue.value.trim())return;
     <tbody>
       <tr v-for="item in rows" :key="item.id" :class="{selected:selected===item.id}" tabindex="0" @click="select(item)" @contextmenu="menu($event,item)" @keydown.shift.f10.prevent="menu($event,item)" @dblclick="open(item)" @keydown.enter.prevent="open(item)">
        <td v-for="column in columns" :key="column.key" :class="{'catalog-numeric':column.kind==='number'}" :title="column.kind==='name'?title(item):objectMetric(item,column.key)?.value">
-        <template v-if="column.kind==='name'"><span class="catalog-object-icon" aria-hidden="true">▦</span>{{ title(item) }}</template><template v-else>{{ value(item,column) }}</template>
+        <template v-if="column.kind==='name'"><ObjectTreeIcon class="catalog-object-icon" :node="item"/>{{ title(item) }}</template><template v-else>{{ value(item,column) }}</template>
        </td>
       </tr>
       <tr v-if="!rows.length" @contextmenu="node&&menu($event,node)"><td :colspan="columns.length" class="empty-grid">{{ busy?t('正在加载资源…'):t('无可见对象') }}</td></tr>

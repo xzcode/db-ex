@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { t, localize } from '../i18n'
 import type { DatabaseOperation, ExplorerNode, OperationResult, SessionInfo, SqlRow } from '../../shared/types'
@@ -47,7 +48,7 @@ const canSubmit=computed(()=>!busy.value&&(!needsWrite.value||writable.value)&&(
  props.mode==='drop'?confirmation.value===props.database:
  props.mode==='import'?!!target.value&&!target.value.readOnly&&importCount.value>0:!!target.value))
 let disposed=false
-function fail(reason:unknown){error.value=reason instanceof Error?reason.message:String(reason)}
+function fail(reason:unknown){error.value=displayOperationError(reason)}
 async function action<T>(callback:()=>Promise<T>):Promise<T|undefined>{
  if(busy.value)return
  busy.value=true;error.value='';notice.value=''

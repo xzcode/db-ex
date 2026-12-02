@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {ref} from 'vue'
 import {t,localize} from '../i18n'
 import {locatorType,recordLocator} from '../../shared/browse-navigation'
@@ -9,7 +10,7 @@ const emit=defineEmits<{close:[];locate:[value:ReturnType<typeof recordLocator>]
 const rows=ref(props.keys.map(field=>({field,type:locatorType(props.structure?.rows.find(r=>(r.name||r.Field)===field)?.type||'',props.kind),value:''})))
 const types:FilterType[]=props.kind==='mongodb'?['ObjectId','String','Int32','Long','Double','Decimal128','Boolean','ISODate','Custom']:['String','Int32','Long','Double','Decimal128','Boolean']
 const error=ref('')
-function locate(){try{emit('locate',recordLocator(props.kind,props.database,props.entity,props.keys,rows.value))}catch(e){error.value=e instanceof Error?e.message:String(e)}}
+function locate(){try{emit('locate',recordLocator(props.kind,props.database,props.entity,props.keys,rows.value))}catch(e){error.value=displayOperationError(e)}}
 </script>
 <template>
  <Teleport to="body"><div class="modal-backdrop"><section class="dialog record-locator" role="dialog" :aria-label="t('定位记录')">

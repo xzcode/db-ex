@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {computed,ref,watch} from 'vue'
 import {t,localize} from '../i18n'
 import {treeNodes,editBsonTree,type TreeChange} from '../../shared/bson-tree-edit'
@@ -18,7 +19,7 @@ function start(next:'set'|'add'|'rename'){
 }
 function apply(change:TreeChange){
  if(!writable.value)return
- try{const text=editBsonTree(props.modelValue,change);emit('update:modelValue',text);if(change.action==='add')expanded.value=new Set([...expanded.value,JSON.stringify(change.path)]);if(change.action==='remove'||change.action==='rename')selected.value=change.path.slice(0,-1);mode.value=undefined;error.value=''}catch(e){error.value=e instanceof Error?e.message:String(e)}
+ try{const text=editBsonTree(props.modelValue,change);emit('update:modelValue',text);if(change.action==='add')expanded.value=new Set([...expanded.value,JSON.stringify(change.path)]);if(change.action==='remove'||change.action==='rename')selected.value=change.path.slice(0,-1);mode.value=undefined;error.value=''}catch(e){error.value=displayOperationError(e)}
 }
 function save(){if(mode.value==='add')apply({action:'add',path:selected.value,name:name.value,value:value.value});else if(mode.value==='rename')apply({action:'rename',path:selected.value,name:name.value});else if(mode.value==='set')apply({action:'set',path:selected.value,value:value.value})}
 watch(()=>props.readonly,()=>{if(props.readonly)mode.value=undefined})

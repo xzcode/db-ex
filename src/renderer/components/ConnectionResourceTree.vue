@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed} from 'vue'
+import ObjectTreeIcon from './ObjectTreeIcon.vue'
 import {t} from '../i18n'
 import {mongoCategory} from '../../shared/mongo-catalog'
 import {isQueryFolder} from '../../shared/saved-query'
@@ -16,14 +17,9 @@ interface TreeState {
 }
 const props=defineProps<{session:SessionInfo;state?:TreeState;active:boolean;busy:boolean;color?:string;grouped?:boolean}>()
 const emit=defineEmits<{select:[node:ExplorerNode];menu:[event:MouseEvent|KeyboardEvent,node?:ExplorerNode]}>()
-function expandable(node:ExplorerNode){return isQueryFolder(node)||node.kind==='database'||node.kind==='mongo-category'&&!!mongoCategory(node.category)?.expandable}
-function nodeIcon(node:ExplorerNode){
- if(node.kind==='saved-query'||node.kind==='query-folder')return '▤'
- if(node.kind==='mongo-category')return mongoCategory(node.category)?.icon||'▦'
- return node.kind==='view'?'◉':node.kind==='mongo-indexes'?'A–Z':node.kind==='mongo-function'?'ƒ':node.kind==='gridfs-bucket'?'▣':node.kind==='keyspace'?'⬡':'▦'
-}
+function expandable(node:ExplorerNode){return node.kind==='sql-category'&&node.sqlCategory!=='backups'||isQueryFolder(node)||node.kind==='database'||node.kind==='mongo-category'&&!!mongoCategory(node.category)?.expandable}
 function isSelected(node:ExplorerNode){return props.active&&(props.state?.selected?.id===node.id||!!node.queryId&&props.state?.selected?.queryId===node.queryId)}
-function label(node:ExplorerNode){return node.kind==='mongo-category'||node.kind==='query-folder'?t(node.label):node.label}
+function label(node:ExplorerNode){return node.kind==='sql-category'||node.kind==='mongo-category'||node.kind==='query-folder'||node.kind==='sql-program'&&!node.entity?t(node.label):node.label}
 const rows=computed(()=>{
  const state=props.state,result:{node:ExplorerNode;depth:number;empty?:boolean}[]=[]
  if(!state)return result
@@ -47,14 +43,11 @@ const rows=computed(()=>{
   <template v-for="item in rows" :key="item.node.id+(item.empty?':empty':'')">
    <span v-if="item.empty" class="empty-tree" :style="{paddingInlineStart:(42+item.depth*16)+'px'}">{{ t('无可见对象') }}</span>
    <button v-else :class="['resource-node',{'child-node':item.depth>0,'mongo-folder':item.node.kind==='mongo-category',active:isSelected(item.node)}]" type="button"
-     :style="{paddingInlineStart:(18+item.depth*16)+'px'}" :title="label(item.node)" :data-object-kind="item.node.kind" :data-object-type="item.node.objectType" :data-object-category="item.node.category"
+     :style="{paddingInlineStart:(18+item.depth*16)+'px'}" :title="label(item.node)" :data-object-kind="item.node.kind" :data-object-type="item.node.objectType" :data-object-category="item.node.sqlCategory||item.node.category"
      :aria-expanded="expandable(item.node)?state?.expanded.includes(item.node.id):undefined" :disabled="busy"
      @click="emit('select',item.node)" @contextmenu.stop="emit('menu',$event,item.node)" @keydown.shift.f10.prevent.stop="emit('menu',$event,item.node)">
      <span class="arrow" aria-hidden="true">{{ expandable(item.node)?state?.expanded.includes(item.node.id)?'⌄':'›':'' }}</span>
-     <span :class="['object-tree-icon',item.node.kind]" aria-hidden="true">
-       <svg v-if="item.node.kind==='database'" viewBox="0 0 16 16" width="15" height="15" fill="none"><path d="M2 4v8c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V4" fill="currentColor" opacity=".7"/><ellipse cx="8" cy="4" rx="6" ry="2.5" fill="currentColor"/><path d="M2 8c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5" stroke="var(--panel)" stroke-width=".7" opacity=".65"/></svg>
-       <template v-else>{{ nodeIcon(item.node) }}</template>
-     </span>
+     <ObjectTreeIcon :node="item.node" class="object-tree-icon"/>
      <span class="ellipsis">{{ label(item.node) }}</span><small v-if="item.node.objectType" class="muted-text" :title="item.node.objectType">{{ item.node.objectType==='sequence'?'SEQ':'SV' }}</small><span v-if="state?.loading.has(item.node.id)">…</span>
    </button>
   </template>

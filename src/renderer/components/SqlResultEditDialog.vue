@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {computed,ref} from 'vue'
 import {t,localize} from '../i18n'
 import {sqlResultFields,prepareSqlResultEdit} from '../../shared/sql-result-edit'
@@ -9,7 +10,7 @@ const fields=sqlResultFields(props.result,props.structure,props.kind,props.index
 const values=ref(Object.fromEntries(fields.map(f=>[f.field,f.text]))),localError=ref('')
 const changed=computed(()=>fields.some(f=>values.value[f.field]!==f.text))
 function save(){
- try{const edit=prepareSqlResultEdit(props.result,props.structure,props.kind,props.index,values.value);if(edit)emit('save',edit)}catch(e){localError.value=e instanceof Error?e.message:String(e)}
+ try{const edit=prepareSqlResultEdit(props.result,props.structure,props.kind,props.index,values.value);if(edit)emit('save',edit)}catch(e){localError.value=displayOperationError(e)}
 }
 </script>
 <template>

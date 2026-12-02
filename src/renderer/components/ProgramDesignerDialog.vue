@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {computed,onMounted,ref} from 'vue'
 import type {SessionInfo} from '../../shared/types'
 import {newProgramDraft,programKinds,programKindLabel,programPlan,type ProgramDraft,type ProgramEngine,type ProgramKind,type ProgramSnapshot,type ProgramSummary} from '../../shared/program-design'
@@ -11,15 +12,15 @@ const emit=defineEmits<{close:[];session:[session:SessionInfo];created:[name:str
 const engine=props.session.kind as ProgramEngine,kinds=programKinds(engine),clone=<T,>(v:T):T=>JSON.parse(JSON.stringify(v))
 const draft=ref<ProgramDraft>(newProgramDraft(engine,props.kind||'view')),baseline=ref<ProgramSnapshot>(),objects=ref<ProgramSummary[]>([])
 const tab=ref('properties'),busy=ref(false),error=ref(''),message=ref(''),writable=ref(props.session.writable),replaceAcknowledged=ref(false)
-const listKind=ref<ProgramKind|''>(''),listOffset=ref(0),nextOffset=ref<number>(),initial=ref(JSON.stringify(draft.value)),columnsText=ref('')
+const listKind=ref<ProgramKind|''>(props.kind||''),listOffset=ref(0),nextOffset=ref<number>(),initial=ref(JSON.stringify(draft.value)),columnsText=ref('')
 const dirty=computed(()=>baseline.value?draft.value.body!==baseline.value.body:JSON.stringify(draft.value)!==initial.value)
 const enabled=computed(()=>!busy.value&&!props.session.transaction&&(!baseline.value||baseline.value.editable))
 const canSave=computed(()=>enabled.value&&writable.value&&!!plan.value.value&&(!baseline.value||dirty.value)&&(!plan.value.value?.replacement||replaceAcknowledged.value))
-const plan=computed(()=>{try{return {value:programPlan(engine,props.database,draft.value,baseline.value),error:''}}catch(e){return {value:undefined,error:e instanceof Error?e.message:String(e)}}})
+const plan=computed(()=>{try{return {value:programPlan(engine,props.database,draft.value,baseline.value),error:''}}catch(e){return {value:undefined,error:displayOperationError(e)}}})
 const contextRows=computed(()=>Object.entries(baseline.value?.context||{}).filter(([key,value])=>value&&!['schemaVersion','dependencies','temporaryDependencies','columns','triggerOrder','hasSqlMode'].includes(key)))
 const tabs=[{key:'properties',label:'对象属性'},{key:'body',label:'SQL 正文'},{key:'preview',label:'SQL 预览'},{key:'original',label:'原始 DDL'}]
 function mayDiscard(){return !dirty.value||window.confirm(t('切换对象将放弃尚未保存的程序修改。'))}
-async function work(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';message.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:String(e)}finally{busy.value=false}}
+async function work(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';message.value='';try{await fn()}catch(e){error.value=displayOperationError(e)}finally{busy.value=false}}
 async function list(){const result=await window.dbex.execute(props.session.id,{action:'program.list',database:props.database,...(listKind.value?{kind:listKind.value}:{}),offset:listOffset.value});objects.value=result.programObjects||[];nextOffset.value=result.nextOffset}
 async function loadObject(kind:ProgramKind,name:string){
  const result=await window.dbex.execute(props.session.id,{action:'program.load',database:props.database,kind,entity:name})

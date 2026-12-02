@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { t, localize } from '../i18n'
 import { preferences } from '../preferences'
@@ -18,7 +19,7 @@ const applied=ref<Extract<MongoOperation,{action:'mongo.find'}>>()
 const busyAll=computed(()=>props.busy||loading.value)
 watch(busyAll,value=>emit('busyChange',value),{flush:'sync'})
 const saved=computed(()=>entries.value.filter(item=>item.kind==='mongodb' && item.database===props.database && item.favorite && (item.mongoKind||'aggregation')===props.kind && (!item.connectionId||item.connectionId===props.session.connectionId)))
-function fail(reason:unknown){error.value=reason instanceof Error?reason.message:String(reason)}
+function fail(reason:unknown){error.value=displayOperationError(reason)}
 async function refresh(){
   if(busyAll.value)return
   loading.value=true;error.value=''

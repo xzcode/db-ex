@@ -1,3 +1,4 @@
+import {mysqlTableRenameSql} from '../../shared/mysql-table-rename'
 import {executeServerProgram} from './program-design'
 import {mysqlNativeColumnDraft} from '../../shared/mysql-column-design'
 import {createDesignStatements,editableColumn,designError,type ExistingColumn,type ExistingIndex,type ExistingConstraint} from '../../shared/object-design'
@@ -157,6 +158,16 @@ export class MysqlOperations {
        command:async(sql)=>{await this.query(sql,[],signal,1,false)}
       })
       case 'mysql.tableDesign':return {...emptyResult(''),tableDesign:await this.tableDesign(operation.database,operation.entity,signal)}
+      case 'mysql.renameTable':{
+        requireWrite(context)
+        if(this.transaction)throw Error('TRANSACTION_ACTIVE: 当前已有未完成事务')
+        const sql=mysqlTableRenameSql(this.kind,operation.database,operation.entity,operation.newName)
+        const result=await this.query('SELECT TABLE_NAME,TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA=? AND BINARY TABLE_NAME=BINARY ? LIMIT 2',[operation.database,operation.entity],signal,2,false)
+        const rows=this.records(result)
+        if(result.truncated||rows.length!==1||rows[0]!.TABLE_TYPE!=='BASE TABLE')throw Error('TABLE_DESIGN: 仅支持重命名普通表')
+        await this.query(sql,[],signal,1,false)
+        return emptyResult('操作已完成')
+      }
       case 'mysql.alterTable':{
         requireWrite(context)
         if(this.transaction)throw Error('TRANSACTION_ACTIVE: 当前已有未完成事务')

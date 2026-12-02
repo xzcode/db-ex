@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {displayOperationError} from "../../shared/confirmation-cancel"
 import {onBeforeUnmount,ref} from 'vue'
 import {t,localize} from '../i18n'
 import type {SessionInfo,NativeCliSnapshot} from '../../shared/types'
@@ -6,7 +7,7 @@ const props=defineProps<{session:SessionInfo;database:string}>()
 const emit=defineEmits<{close:[];session:[SessionInfo]}>()
 const state=ref<NativeCliSnapshot>(),sql=ref(''),busy=ref(false),error=ref(''),started=ref(false)
 let timer:ReturnType<typeof setInterval>|undefined,disposed=false
-async function task(fn:()=>Promise<void>){if(busy.value||disposed)return;busy.value=true;error.value='';try{await fn()}catch(e){if(!disposed)error.value=e instanceof Error?e.message:String(e)}finally{busy.value=false}}
+async function task(fn:()=>Promise<void>){if(busy.value||disposed)return;busy.value=true;error.value='';try{await fn()}catch(e){if(!disposed)error.value=displayOperationError(e)}finally{busy.value=false}}
 async function refresh(){if(!started.value||disposed)return;try{state.value=await window.dbex.readNativeCli(props.session.id);if(state.value.closed&&timer)clearInterval(timer)}catch(e){if(timer)clearInterval(timer);if(!disposed)error.value=String(e)}}
 async function open(){await task(async()=>{await window.dbex.startNativeCli(props.session.id,props.database);started.value=true;await refresh();timer=setInterval(()=>void refresh(),300)})}
 async function unlock(){await task(async()=>emit('session',await window.dbex.setWriteAccess(props.session.id,true)))}
