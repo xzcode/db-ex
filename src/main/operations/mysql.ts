@@ -162,7 +162,7 @@ export class MysqlOperations {
         requireWrite(context)
         if(this.transaction)throw Error('TRANSACTION_ACTIVE: 当前已有未完成事务')
         const sql=mysqlTableRenameSql(this.kind,operation.database,operation.entity,operation.newName)
-        const result=await this.query('SELECT TABLE_NAME,TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA=? AND BINARY TABLE_NAME=BINARY ? LIMIT 2',[operation.database,operation.entity],signal,2,false)
+        const result=await this.query('SELECT TABLE_NAME,TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA=? AND BINARY TABLE_NAME=BINARY ? LIMIT 2',[operation.database,operation.entity],signal,2)
         const rows=this.records(result)
         if(result.truncated||rows.length!==1||rows[0]!.TABLE_TYPE!=='BASE TABLE')throw Error('TABLE_DESIGN: 仅支持重命名普通表')
         await this.query(sql,[],signal,1,false)

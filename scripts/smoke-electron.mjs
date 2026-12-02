@@ -160,7 +160,7 @@ try {
     assert.match(declined.error||'',/CONFIRMATION_CANCELLED: DBEX_USER_DECLINED/)
     const accepted=await invoke(id=>window.dbex.setWriteAccess(id,true),confirmSession.id,true)
     assert.equal(accepted.value?.writable,true)
-    const sql=Array.from({length:400},(_,i)=>'-- preview '+i).join('\\n')+'\\nCREATE TABLE confirm_smoke(id INTEGER)'
+    const sql=Array.from({length:400},(_,i)=>'-- preview '+i).join('\n')+'\nCREATE TABLE confirm_smoke(id INTEGER)'
     const child=application.waitForEvent('window',{timeout:15000})
     const declinedWrite=page.evaluate(({id,sql})=>window.dbex.execute(id,{action:'mysql.query',sql,confirmed:true}),{id:confirmSession.id,sql}).then(value=>({value}),error=>({error:String(error)}))
     const modal=await child
