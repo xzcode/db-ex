@@ -15,14 +15,17 @@ const next=resolve(process.env.DBEX_M11_CURRENT_DIR||'release')
 const previousVersion=process.env.DBEX_M11_PREVIOUS_VERSION||'0.7.0'
 assert(/^\d+\.\d+\.\d+$/.test(previousVersion),'Invalid previous release version')
 const osName=process.platform==='darwin'?'macOS-ARM64':process.platform==='win32'?'Windows-X64':'Linux-X64'
-const appName=process.platform==='darwin'?'DB EX.app':process.platform==='win32'?'DB EX.exe':'db-ex'
+// Asset, bundle and executable names before v1.2.4 are immutable.
+const branded=version=>{const [major,minor,patch]=version.split('.').map(Number);return major>1||major===1&&(minor>2||minor===2&&patch>=4)}
+const productFor=version=>branded(version)?'EX DB':'DB EX'
+const executableFor=version=>process.platform==='darwin'?productFor(version)+'.app':process.platform==='win32'?productFor(version)+'.exe':branded(version)?'ex-db':'db-ex'
 let app
 function command(bin,args){execFileSync(bin,args,{stdio:'inherit',timeout:180000})}
 async function exists(path){try{await access(path);return true}catch{return false}}
 async function sha256(file){const hash=createHash('sha256');for await(const b of createReadStream(file))hash.update(b);return hash.digest('hex')}
 async function verifiedInstaller(dir,version,extension){
  const names=await readdir(dir)
- const name=names.find(n=>n.startsWith('DB-EX-'+version+'-')&&n.endsWith(extension))
+ const name=names.find(n=>n.startsWith((branded(version)?'EX-DB-':'DB-EX-')+version+'-')&&n.endsWith(extension))
  assert(name,'Missing installer '+version+' '+extension)
  const checksum=names.find(n=>n==='SHA256SUMS-'+osName+'.txt')||'SHA256SUMS.txt'
  const lines=(await readFile(join(dir,checksum),'utf8')).trim().split(/\r?\n/)
@@ -33,14 +36,15 @@ async function verifiedInstaller(dir,version,extension){
  assert((await stat(file)).size>1048576)
  return file
 }
-async function findExecutable(path,depth=0){
+async function findExecutable(path,version,depth=0){
+ const appName=executableFor(version)
  if(depth>6)return undefined
  for(const entry of await readdir(path,{withFileTypes:true})){
-  if(entry.isDirectory()&&entry.name===appName&&process.platform==='darwin')return join(path,entry.name,'Contents','MacOS','DB EX')
+  if(entry.isDirectory()&&entry.name===appName&&process.platform==='darwin')return join(path,entry.name,'Contents','MacOS',productFor(version))
   if(entry.isFile()&&entry.name===appName)return join(path,entry.name)
  }
  for(const entry of await readdir(path,{withFileTypes:true}))if(entry.isDirectory()&&!entry.isSymbolicLink()){
-  const found=await findExecutable(join(path,entry.name),depth+1);if(found)return found
+  const found=await findExecutable(join(path,entry.name),version,depth+1);if(found)return found
  }
 }
 async function installPackage(dir,version){
@@ -50,9 +54,9 @@ async function installPackage(dir,version){
   const {mkdir}=await import('node:fs/promises');await mkdir(mount)
   command('hdiutil',['attach','-readonly','-nobrowse','-mountpoint',mount,dmg])
   try{
-   await rm(join(install,'DB EX.app'),{recursive:true,force:true})
+   await rm(join(install,executableFor(version)),{recursive:true,force:true})
    await mkdir(install,{recursive:true})
-   command('ditto',[join(mount,'DB EX.app'),join(install,'DB EX.app')])
+   command('ditto',[join(mount,executableFor(version)),join(install,executableFor(version))])
   }finally{command('hdiutil',['detach',mount])}
  }else if(process.platform==='win32'){
   const exe=await verifiedInstaller(dir,version,'.exe')
@@ -64,7 +68,7 @@ async function installPackage(dir,version){
   // do not modify the machine's package database or global applications.
   command('dpkg-deb',['--info',deb]);command('dpkg-deb',['-x',deb,install])
  }
- const exe=await findExecutable(install)
+ const exe=await findExecutable(install,version)
  assert(exe,'Installed executable missing')
  return exe
 }
@@ -87,6 +91,7 @@ try{
  const oldExe=await installPackage(previous,previousVersion)
  let page=await launch(oldExe)
  assert.equal(await app.evaluate(({app})=>app.getVersion()),previousVersion)
+ if(!branded(previousVersion))assert.equal(await app.evaluate(({app})=>app.getName()),'db-ex')
  const state=await page.evaluate(async file=>{
   const sqlite=await window.dbex.saveConnection({name:'Upgrade SQLite',kind:'sqlite',host:'',port:0,filePath:file,ssh:{enabled:false},tls:{enabled:false}})
   const sql=await window.dbex.saveConnection({name:'Upgrade encrypted profile',kind:'mysql',host:'localhost',port:3306,username:'fixture',password:'m11-synthetic-only',ssh:{enabled:false},tls:{enabled:false},color:'#abcdef',group:'Upgrade'})
@@ -116,6 +121,8 @@ try{
  const newExe=await installPackage(next,currentVersion)
  page=await launch(newExe)
  assert.equal(await app.evaluate(({app})=>app.getVersion()),currentVersion)
+ assert.equal(await app.evaluate(({app})=>app.getName()),productFor(currentVersion))
+ assert.equal(await app.evaluate(({app})=>app.getPath('userData')),profile)
  await page.waitForFunction(()=>document.documentElement.lang==='en'&&document.documentElement.dataset.theme==='light')
  const actual=await page.evaluate(async state=>{
   const connections=await window.dbex.listConnections(),sql=connections.find(c=>c.id===state.sqlId)
@@ -187,7 +194,7 @@ try{
  }
  await close()
  if(process.platform==='win32'){
-  const uninstall=join(install,'Uninstall DB EX.exe')
+  const uninstall=join(install,'Uninstall '+productFor(currentVersion)+'.exe')
   assert(await exists(uninstall),'NSIS uninstaller missing')
   command(uninstall,['/S'])
   for(let i=0;i<30&&await exists(newExe);i++)await new Promise(r=>setTimeout(r,250))

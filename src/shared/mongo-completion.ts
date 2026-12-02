@@ -45,7 +45,7 @@ export const mongoCollectionSignatures:MongoSignature[]=[
  sig('deleteMany',['filter'],'${1:{}}','Delete matching documents; nonempty filter required'),
  sig('createIndex',['keys','options'],'${1:{field: 1}} , ${2:{}}','Create an index; requires write access'),
  sig('dropIndex',['name'],'"${1:index_name}"','Drop one named index'),
- ...['distinct','bulkWrite','watch','stats','validate','renameCollection','drop','createIndexes'].map(n=>sig(n,['...arguments'],'${1:}', 'mongosh reference only — not executable in the DB EX query editor',true))
+ ...['distinct','bulkWrite','watch','stats','validate','renameCollection','drop','createIndexes'].map(n=>sig(n,['...arguments'],'${1:}', 'mongosh reference only — not executable in the EX DB query editor',true))
 ]
 export const mongoCursorSignatures:MongoSignature[]=[
  sig('sort',['sort'],'${1:{_id: 1}}','Set result ordering'),
@@ -58,5 +58,5 @@ export const mongoCursorSignatures:MongoSignature[]=[
  sig('maxTimeMS',['milliseconds'],'${1:30000}','Set server execution deadline (max 30s)'),
  sig('pretty',[],'','Format preview; still bounded'),
  sig('toArray',[],'','Display bounded preview, not an unlimited array'),
- ...['explain','allowDiskUse','forEach','map','hasNext','next','close','count','readConcern','readPref'].map(n=>sig(n,['...arguments'],'${1:}','mongosh reference only — not executable in the DB EX query editor',true))
+ ...['explain','allowDiskUse','forEach','map','hasNext','next','close','count','readConcern','readPref'].map(n=>sig(n,['...arguments'],'${1:}','mongosh reference only — not executable in the EX DB query editor',true))
 ]

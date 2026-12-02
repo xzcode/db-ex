@@ -686,7 +686,7 @@ async function importConnections() {
   await task(async () => { const count = await window.dbex.importConnections(); await refreshConnections(); notice.value = `已导入 ${count} 个连接配置` })
 }
 async function exportConnections(id?: string) {
-  await task(async () => { if (await window.dbex.exportConnections(id)) notice.value = '连接备份已导出（包含加密凭据），其他 DB EX 可直接导入，请妥善保管文件。' })
+  await task(async () => { if (await window.dbex.exportConnections(id)) notice.value = '连接备份已导出（包含加密凭据），其他 EX DB 可直接导入，请妥善保管文件。' })
 }
 function refreshSessionResources(id:string){if(!busy.value&&!sessionBusy(explorers[id]))void refreshRoots(id,true)}
 function persistView() {
@@ -743,7 +743,7 @@ onBeforeUnmount(() => { stopResize?.(); window.removeEventListener('pointerdown'
 
 <template>
   <main class="desktop" :style="{ '--sidebar-width': sidebarWidth + 'px' }">
-    <header class="topbar"><div class="brand"><img class="brand-symbol" :src="brandLogo" alt="" draggable="false" aria-hidden="true"/><strong>DB EX</strong><span class="brand-subtitle">DATABASE WORKSPACE</span></div><div class="top-actions"><button class="btn secondary migration-toolbar-button" @click="openMigration('schema')">{{t('结构同步')}}</button><button class="btn secondary migration-toolbar-button" @click="openMigration('structure-data')">{{t('数据传输')}}</button><button class="btn secondary compare-toolbar-button" @click="openDataCompare()">{{t('数据比较')}}</button><button class="icon-button preferences-button" :aria-label="t('偏好设置')" :title="t('偏好设置')" @click="preferencesOpen=true">⚙</button></div></header>
+    <header class="topbar"><div class="brand"><img class="brand-symbol" :src="brandLogo" alt="" draggable="false" aria-hidden="true"/><strong>EX DB</strong><span class="brand-subtitle">DATABASE WORKSPACE</span></div><div class="top-actions"><button class="btn secondary migration-toolbar-button" @click="openMigration('schema')">{{t('结构同步')}}</button><button class="btn secondary migration-toolbar-button" @click="openMigration('structure-data')">{{t('数据传输')}}</button><button class="btn secondary compare-toolbar-button" @click="openDataCompare()">{{t('数据比较')}}</button><button class="icon-button preferences-button" :aria-label="t('偏好设置')" :title="t('偏好设置')" @click="preferencesOpen=true">⚙</button></div></header>
     <div class="workspace"><ConnectionSidebar :connections="connections" :sessions="sessions" :current="current" :busy="busy" @refresh="refreshConnections" @create="newConnection" @connect="connectSaved" @activate="current = $event" @disconnect="disconnect" @edit="editConnection" @remove="deleteConnection" @import="importConnections" @export="exportConnections" @appearance="updateAppearance" @resource-menu="(event,id)=>showDbMenu(event,undefined,id)" @create-database="openCreateDatabase" @refresh-resources="refreshSessionResources">
         <template #resources="{session,grouped}">
           <ConnectionResourceTree :session="session" :state="explorers[session.id]" :active="session.id===current" :busy="busy||sessionBusy(explorers[session.id])" :color="sessionColor(session)" :grouped="grouped" @select="node=>toggleRoot(node,false,session.id)" @menu="(event,node)=>showDbMenu(event,node,session.id)" />
@@ -777,7 +777,7 @@ onBeforeUnmount(() => { stopResize?.(); window.removeEventListener('pointerdown'
 </template></div></div>
       </section>
     </div>
-    <footer class="statusbar"><span class="status-dot"></span>{{ activeSession ? activeSession.displayHost : 'Ready' }}<span class="separator">|</span>{{ activeSession?.name || t('未连接数据库') }}<span v-if="activeSession?.transaction" class="transaction-text">{{ t('事务尚未提交') }}</span><span class="status-right">DB EX · Core Preview</span></footer>
+    <footer class="statusbar"><span class="status-dot"></span>{{ activeSession ? activeSession.displayHost : 'Ready' }}<span class="separator">|</span>{{ activeSession?.name || t('未连接数据库') }}<span v-if="activeSession?.transaction" class="transaction-text">{{ t('事务尚未提交') }}</span><span class="status-right">EX DB · Core Preview</span></footer>
     <Teleport to="body"><div v-if="dbMenu" ref="dbMenuHost" class="connection-context-menu database-context-menu" :style="{left:dbMenu.x+'px',top:dbMenu.y+'px'}" @contextmenu.prevent @pointerdown.stop>
       <div class="context-title"><strong>{{ dbMenu.node?objectTabTitle(dbMenu.node):dbMenuSession?.name }}</strong></div>
       <template v-if="isObjectMenu"><template v-for="item in objectMenuItems" :key="item.action"><div v-if="item.divider" class="context-menu-divider"></div><button type="button" :class="['context-action',{danger:item.danger}]" :disabled="item.disabled||sessionBusy(explorers[dbMenu.sessionId])" @click="runObjectMenu(item.action)">{{t(item.label)}}</button></template></template>

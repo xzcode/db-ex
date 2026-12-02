@@ -3,13 +3,13 @@
 ## Development and release status
 
 The native object-design feature is developed on `feature/object-design-native`
-([PR #25](https://github.com/xzcode/db-ex/pull/25)). Batches 1–8 have an accepted
+([PR #25](https://github.com/xzcode/ex-db/pull/25)). Batches 1–8 have an accepted
 implementation baseline at `74685da` and form the scope of **v1.2.2**. Each new
 versioned head requires fresh acceptance before publication. The prior public
 upgrade baseline is v1.2.1, published from `946bf9b` on 2026-12-01 at 03:38 UTC
 with eight assets. Existing release assets remain unchanged, and M14 automation
 is separate. Actual release availability is recorded in
-[Releases](https://github.com/xzcode/db-ex/releases).
+[Releases](https://github.com/xzcode/ex-db/releases).
 
 This document describes the accepted feature scope and the release work that
 follows it. Baseline validation is separated from the acceptance required for
@@ -21,7 +21,7 @@ changes or rule out subsequent findings; see
 The workflow is informed by Navicat's [Object Designer](https://www.navicat.com/en/products/object-designer?product=navicat-for-mysql),
 [MongoDB overview](https://www3.navicat.com/en/what-is-navicat-for-mongodb), and
 [Redis Data Editor](https://www.navicat.com/en/products/data-editor-for-redis?product=navicat-for-redis).
-DB EX uses its own UI, themes and assets. The scope below is not a claim of full
+EX DB uses its own UI, themes and assets. The scope below is not a claim of full
 Navicat feature parity.
 
 ## Current capability matrix
@@ -158,7 +158,7 @@ also prevent safe replacement.
 
 Changing a MySQL trigger/routine can require DROP followed by CREATE; MariaDB
 uses its native replacement semantics. The UI explicitly acknowledges this
-replacement path. If creation fails, DB EX attempts to retain or restore the
+replacement path. If creation fails, EX DB attempts to retain or restore the
 original definition and grants and reports the result. This is not an atomic
 server transaction: temporary absence and incomplete restoration remain possible
 and are reported as such. SQLite replacement instead rolls back on failure.
@@ -319,7 +319,7 @@ string has been translated into every supported language.
 
 ### Accepted batches 1–8 baseline — 2026-12-01
 
-Exact commit [`74685da`](https://github.com/xzcode/db-ex/commit/74685daeb119e87a66ff9da0311bf232503e9a00)
+Exact commit [`74685da`](https://github.com/xzcode/ex-db/commit/74685daeb119e87a66ff9da0311bf232503e9a00)
 passed **47/47 PR acceptance jobs**. This is the implementation baseline for
 v1.2.2; its package version was still 1.2.1.
 
@@ -330,16 +330,16 @@ v1.2.2; its package version was still 1.2.1.
 | Native object-design matrix | **7/7 passed**: MySQL 8.0 and 8.4, MariaDB 11.8, MongoDB 8.0, Redis 7.4, ClickHouse 25.8 and SQLite. Applicable advanced-field, program, schema and binary fixtures ran in this matrix. |
 | Wider acceptance | Required integrated/native packaging, compatibility/upgrade, administration, M12, M13 and macOS checks completed on this exact head. |
 
-Run evidence: [Verify DB EX](https://github.com/xzcode/db-ex/actions/runs/46595584763),
-[native object designers](https://github.com/xzcode/db-ex/actions/runs/46595584784),
-[M11 compatibility](https://github.com/xzcode/db-ex/actions/runs/46595584815),
-[M12 migration](https://github.com/xzcode/db-ex/actions/runs/46595584788),
-[M13 comparison](https://github.com/xzcode/db-ex/actions/runs/46595584860),
-[administration](https://github.com/xzcode/db-ex/actions/runs/46595584750), and
-[macOS](https://github.com/xzcode/db-ex/actions/runs/46595584785).
+Run evidence: [Verify EX DB](https://github.com/xzcode/ex-db/actions/runs/46595584763),
+[native object designers](https://github.com/xzcode/ex-db/actions/runs/46595584784),
+[M11 compatibility](https://github.com/xzcode/ex-db/actions/runs/46595584815),
+[M12 migration](https://github.com/xzcode/ex-db/actions/runs/46595584788),
+[M13 comparison](https://github.com/xzcode/ex-db/actions/runs/46595584860),
+[administration](https://github.com/xzcode/ex-db/actions/runs/46595584750), and
+[macOS](https://github.com/xzcode/ex-db/actions/runs/46595584785).
 
-One M13 job's [initial attempt](https://github.com/xzcode/db-ex/actions/runs/46595584860/job/142463747615)
-timed out at its cache step. [Attempt 2](https://github.com/xzcode/db-ex/actions/runs/46595584860/job/142473133418)
+One M13 job's [initial attempt](https://github.com/xzcode/ex-db/actions/runs/46595584860/job/142463747615)
+timed out at its cache step. [Attempt 2](https://github.com/xzcode/ex-db/actions/runs/46595584860/job/142473133418)
 passed on the same head; the 47/47 result includes that retry, not an
 uninterrupted first attempt of every job.
 
@@ -423,9 +423,12 @@ substitute for these release gates. See [release notes](RELEASE_v1.2.2.md).
 ### v1.2.3 — desktop acceptance corrections
 
 See [v1.2.3 release notes](RELEASE_v1.2.3.md) and
-[PR #26](https://github.com/xzcode/db-ex/pull/26) for the table design layout,
+[PR #26](https://github.com/xzcode/ex-db/pull/26) for the table design layout,
 main-owned long-operation confirmation, unchanged collection protection,
 MySQL/MariaDB catalog classification and table rename changes. Native rename
 uses bound metadata parameters; MongoDB writes only changed validation
 attributes after rechecking the baseline. The previously documented
 v1.2.2 validation is historical evidence, not validation of v1.2.3.
+
+
+Brand migration: EX DB (formerly DB EX), repository xzcode/ex-db. Historical releases retain their published asset names; internal compatibility identifiers are unchanged.

@@ -12,7 +12,7 @@ jobs:
     # A guarded one-time recovery: drafts do not expose a Git ref or
     # GET releases/tags endpoint until they have been published.
     if: >-
-      github.repository == 'xzcode/db-ex' &&
+      github.repository == 'xzcode/ex-db' &&
       ((github.event_name == 'push' && github.event.head_commit.message == 'release-fix: finalize v0.5.0') ||
       (github.event_name == 'workflow_run' &&
       github.event.workflow_run.event == 'push' &&

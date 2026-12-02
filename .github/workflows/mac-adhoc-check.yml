@@ -25,7 +25,7 @@ permissions:
 jobs:
   mac-adhoc:
     if: >-
-      github.event_name != 'push' || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.3') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.4')))
+      github.event_name != 'push' || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.3') || startsWith(github.event.head_commit.message, 'release: EX DB v1.2.4')))
     runs-on: macos-26
     timeout-minutes: 35
     steps:
@@ -52,6 +52,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: db-ex-macos-system-icon
+          name: ex-db-macos-system-icon
           path: release/icon-evidence/dbex-system-icon.png
           if-no-files-found: error

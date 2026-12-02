@@ -213,14 +213,14 @@ open until those exact-candidate checks and release verification finish.
 
 M12.8 passed on the exact master release commit
 `09e6100f42075e8b511d2f6350298fbdf3079e6f`, now tagged
-[v1.1.0](https://github.com/xzcode/db-ex/releases/tag/v1.1.0).
-[Integrated/native CI](https://github.com/xzcode/db-ex/actions/runs/46166245450)
+[v1.1.0](https://github.com/xzcode/ex-db/releases/tag/v1.1.0).
+[Integrated/native CI](https://github.com/xzcode/ex-db/actions/runs/46166245450)
 passed all four jobs,
-[compatibility and actual v1.0.0 native upgrades](https://github.com/xzcode/db-ex/actions/runs/46166245430)
+[compatibility and actual v1.0.0 native upgrades](https://github.com/xzcode/ex-db/actions/runs/46166245430)
 passed all fifteen jobs, and
-[M12 specialist CI](https://github.com/xzcode/db-ex/actions/runs/46166245437)
+[M12 specialist CI](https://github.com/xzcode/ex-db/actions/runs/46166245437)
 passed all seven jobs. The
-[publish gate](https://github.com/xzcode/db-ex/actions/runs/46167075343)
+[publish gate](https://github.com/xzcode/ex-db/actions/runs/46167075343)
 verified and published five installers and three SHA-256 manifests.
 The public non-draft, non-prerelease tag and all eight assets were verified.
 The previous v1.0.0 release is unchanged. M12 is complete within its

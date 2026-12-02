@@ -302,7 +302,7 @@ export async function writeXlsxRecords(path:string,columns:string[],rows:AsyncIt
  let streamError:unknown
  void completion.catch(e=>{streamError=e})
  const workbook=new ExcelJS.stream.xlsx.WorkbookWriter({stream:output,useSharedStrings:false,useStyles:false})
- workbook.creator='DB EX'
+ workbook.creator='EX DB'
  const archiver=(workbook as unknown as {zip?:{abort():void}}).zip
  const abort=()=>{archiver?.abort();output.destroy(Error('CANCELLED: 操作已取消'))}
  signal.addEventListener('abort',abort,{once:true})

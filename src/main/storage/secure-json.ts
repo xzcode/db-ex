@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { openStored, seal } from './app-cipher'
 
 // New writes and reads never call Electron safeStorage. It remains solely
-// for a one-time upgrade of entries written by DB EX <= 0.5.1.
+// for a one-time upgrade of entries written by EX DB <= 0.5.1.
 export function encrypt(value: unknown): string { return seal(value) }
 export function decrypt<T>(value: string): T {
   return openStored<T>(value, legacy => {

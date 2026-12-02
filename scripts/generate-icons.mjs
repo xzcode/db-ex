@@ -36,8 +36,8 @@ await mkdir(iconPackage+'/Assets',{recursive:true})
 await writeFile(iconPackage+'/Assets/DBEX.png',await readFile('build/icon.png'))
 const composition={
  fill:{solid:'srgb:0.07843,0.14510,0.21961,1.00000'},
- groups:[{layers:[{'image-name':'DBEX.png',name:'DB EX'}],shadow:{kind:'none',opacity:0},translucency:{enabled:false,value:0},specular:false}],
+ groups:[{layers:[{'image-name':'DBEX.png',name:'EX DB'}],shadow:{kind:'none',opacity:0},translucency:{enabled:false,value:0},specular:false}],
  'supported-platforms':{squares:'shared'}
 }
 await writeFile(iconPackage+'/icon.json',JSON.stringify(composition,null,2)+'\n')
-console.log('Verified EX Brand V1.0 DB EX application icons and generated native macOS composition')
+console.log('Verified EX Brand V1.0 EX DB application icons and generated native macOS composition')

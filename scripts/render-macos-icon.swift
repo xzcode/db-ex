@@ -38,7 +38,7 @@ try png.write(to: URL(fileURLWithPath: arguments[2]))
 
 // A successful PNG export does not mean the app icon was found. A generic
 // white document icon is also a valid NSImage. Require meaningful chromatic
-// content, since the locked DB EX artwork is colored, not grayscale.
+// content, since the locked EX DB artwork is colored, not grayscale.
 let strideX = max(1, bitmap.pixelsWide / 64)
 let strideY = max(1, bitmap.pixelsHigh / 64)
 var visible = 0

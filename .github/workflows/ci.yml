@@ -1,4 +1,4 @@
-name: Verify DB EX
+name: Verify EX DB
 on:
   push:
     branches: [master]
@@ -131,7 +131,7 @@ jobs:
         uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: db-ex-native-${{ runner.os }}-${{ runner.arch }}
+          name: ex-db-native-${{ runner.os }}-${{ runner.arch }}
           path: |
             release/*.dmg
             release/*.zip

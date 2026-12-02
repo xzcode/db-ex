@@ -1,25 +1,25 @@
-name: Publish DB EX v1.2.4 from native CI
+name: Publish EX DB v1.2.4 from native CI
 on:
   workflow_run:
-    workflows: ["Verify DB EX", "M11 database and upgrade compatibility", "M12 relational migration", "M13 data difference comparison", "Database creation and object administration", "Native object designer", "Verify macOS ad-hoc packaged app"]
+    workflows: ["Verify EX DB", "M11 database and upgrade compatibility", "M12 relational migration", "M13 data difference comparison", "Database creation and object administration", "Native object designer", "Verify macOS ad-hoc packaged app"]
     types: [completed]
     branches: [master]
 permissions:
   contents: write
   actions: read
 concurrency:
-  group: db-ex-release-v1.2.4
+  group: ex-db-release-v1.2.4
   cancel-in-progress: false
 
 jobs:
   publish:
     if: >-
-      github.repository == 'xzcode/db-ex' &&
+      github.repository == 'xzcode/ex-db' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       github.event.workflow_run.head_branch == 'master' &&
       github.event.workflow_run.conclusion == 'success' &&
-      startsWith(github.event.workflow_run.head_commit.message, 'release: DB EX v1.2.4')
+      startsWith(github.event.workflow_run.head_commit.message, 'release: EX DB v1.2.4')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -107,15 +107,15 @@ jobs:
           [[ "$(jq -r .version package.json)" == "1.2.4" ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN" | jq -e --arg sha "$RELEASE_SHA" '.conclusion == "success" and .head_sha == $sha and .event == "push" and .head_branch == "master"'
           mkdir -p artifacts/mac artifacts/windows artifacts/linux upload
-          gh run download "$CI_RUN" --repo "$GITHUB_REPOSITORY" --name db-ex-native-macOS-ARM64 --dir artifacts/mac
-          gh run download "$CI_RUN" --repo "$GITHUB_REPOSITORY" --name db-ex-native-Windows-X64 --dir artifacts/windows
-          gh run download "$CI_RUN" --repo "$GITHUB_REPOSITORY" --name db-ex-native-Linux-X64 --dir artifacts/linux
+          gh run download "$CI_RUN" --repo "$GITHUB_REPOSITORY" --name ex-db-native-macOS-ARM64 --dir artifacts/mac
+          gh run download "$CI_RUN" --repo "$GITHUB_REPOSITORY" --name ex-db-native-Windows-X64 --dir artifacts/windows
+          gh run download "$CI_RUN" --repo "$GITHUB_REPOSITORY" --name ex-db-native-Linux-X64 --dir artifacts/linux
           (cd artifacts/mac && sha256sum -c SHA256SUMS.txt)
           (cd artifacts/windows && sha256sum -c SHA256SUMS.txt)
           (cd artifacts/linux && sha256sum -c SHA256SUMS.txt)
-          cp artifacts/mac/DB-EX-1.2.4-mac-arm64.{dmg,zip} upload/
-          cp artifacts/windows/DB-EX-1.2.4-win-x64.exe upload/
-          cp artifacts/linux/DB-EX-1.2.4-linux-x86_64.AppImage artifacts/linux/DB-EX-1.2.4-linux-amd64.deb upload/
+          cp artifacts/mac/EX-DB-1.2.4-mac-arm64.{dmg,zip} upload/
+          cp artifacts/windows/EX-DB-1.2.4-win-x64.exe upload/
+          cp artifacts/linux/EX-DB-1.2.4-linux-x86_64.AppImage artifacts/linux/EX-DB-1.2.4-linux-amd64.deb upload/
           cp artifacts/mac/SHA256SUMS.txt upload/SHA256SUMS-macOS-ARM64.txt
           cp artifacts/windows/SHA256SUMS.txt upload/SHA256SUMS-Windows-X64.txt
           cp artifacts/linux/SHA256SUMS.txt upload/SHA256SUMS-Linux-X64.txt
@@ -145,7 +145,7 @@ jobs:
             if gh api "repos/$repo/git/ref/tags/$tag" >/dev/null 2>&1; then
               echo "::error::Existing release tag without release"; exit 1
             fi
-            gh release create "$tag" --repo "$repo" --target "$RELEASE_SHA" --title 'DB EX v1.2.4' --notes-file docs/RELEASE_v1.2.4.md --draft
+            gh release create "$tag" --repo "$repo" --target "$RELEASE_SHA" --title 'EX DB v1.2.4' --notes-file docs/RELEASE_v1.2.4.md --draft
             for i in {1..12}; do
               existing="$(releases)"
               [[ "$(jq 'length' <<< "$existing")" == 1 ]] && break

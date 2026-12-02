@@ -2,7 +2,7 @@
 
 ## Evidence
 
-Baseline integrated verification, exact candidate commit `078b1605caa35767d5d9fcacf707883964ee65c3`: [Verify DB EX](https://github.com/xzcode/db-ex/actions/runs/45634231191), integration job [139275255640](https://github.com/xzcode/db-ex/actions/runs/45634231191/job/139275255640).
+Baseline integrated verification, exact candidate commit `078b1605caa35767d5d9fcacf707883964ee65c3`: [Verify DB EX](https://github.com/xzcode/ex-db/actions/runs/45634231191), integration job [139275255640](https://github.com/xzcode/ex-db/actions/runs/45634231191/job/139275255640).
 
 - 168 tests passed, 0 failed; 46 Playwright UI cases passed.
 - All three installer builds completed; native startup smoke failed. Linux/macOS failed because the test tried to find a window using a property that Electron does not guarantee in getLastWebPreferences. Windows timed out with an empty renderer root. These results are not a passing release gate.
@@ -44,7 +44,7 @@ CI workflow: .github/workflows/m11-compatibility.yml. It runs the additional ver
 
 ## First full M11 matrix — 2026-11-26
 
-The YAML job conditions were corrected in e3e4218. [M11 run 45746335623](https://github.com/xzcode/db-ex/actions/runs/45746335623) executed all 15 jobs: 13 passed and 2 failed. All three native installation/upgrade jobs passed, as did SQLite and the version/TLS matrix for MySQL 8.4, MariaDB 10.6/11.8, MongoDB 7/8.0, Redis 7.4/8.2, and ClickHouse 24.8/25.8. MySQL 8.0 authenticated SOCKS/SSH/mTLS and negative credential/certificate tests passed, but native CLI startup failed. The ClickHouse two-node test passed actual Keeper replication and cross-shard queries before failing at the post-restart catch-up check.
+The YAML job conditions were corrected in e3e4218. [M11 run 45746335623](https://github.com/xzcode/ex-db/actions/runs/45746335623) executed all 15 jobs: 13 passed and 2 failed. All three native installation/upgrade jobs passed, as did SQLite and the version/TLS matrix for MySQL 8.4, MariaDB 10.6/11.8, MongoDB 7/8.0, Redis 7.4/8.2, and ClickHouse 24.8/25.8. MySQL 8.0 authenticated SOCKS/SSH/mTLS and negative credential/certificate tests passed, but native CLI startup failed. The ClickHouse two-node test passed actual Keeper replication and cross-shard queries before failing at the post-restart catch-up check.
 
 Follow-up:
 - MySQL 8.0.46 local binaries confirmed the newer `--no-login-paths` flag is unsupported. Use the documented `MYSQL_TEST_LOGIN_FILE` setting, pointed at a nonexistent file inside the unique private credential directory, and remove inherited client override environment variables. Keep explicit TLS identity verification, shell-free launch and private credentials unchanged. Real local 8.0.46 mysql and mysqldump accepted the revised options and ignored a separately generated synthetic login-path file. CI wrappers now forward the isolated login-path setting. Reference: https://dev.mysql.com/doc/refman/8.0/en/option-files.html and https://dev.mysql.com/doc/refman/8.4/en/option-files.html.
@@ -53,7 +53,7 @@ Follow-up:
 
 ## M11 completion evidence — 2026-11-26
 
-Exact accepted commit `96288fe2aabcaa4b4a720ca4358f6c609304cd8f` passed all 15 specialist jobs ([M11 run 45747446078](https://github.com/xzcode/db-ex/actions/runs/45747446078)), integrated CI ([45747446074](https://github.com/xzcode/db-ex/actions/runs/45747446074): 171 tests passed, zero failed/skipped, 48 UI tests passed, three native package/smoke jobs passed), and macOS ad-hoc check ([45747446079](https://github.com/xzcode/db-ex/actions/runs/45747446079)).
+Exact accepted commit `96288fe2aabcaa4b4a720ca4358f6c609304cd8f` passed all 15 specialist jobs ([M11 run 45747446078](https://github.com/xzcode/ex-db/actions/runs/45747446078)), integrated CI ([45747446074](https://github.com/xzcode/ex-db/actions/runs/45747446074): 171 tests passed, zero failed/skipped, 48 UI tests passed, three native package/smoke jobs passed), and macOS ad-hoc check ([45747446079](https://github.com/xzcode/ex-db/actions/runs/45747446079)).
 
 - MySQL 8.0.46 and 8.4.13: real routed mTLS, invalid identity/credentials rejected, exact values, native CLI commit/rollback and direct-TLS backup passed. MariaDB 10.6.28, 10.11.19, 11.4.13 and 11.8.9 covered by specialist and integrated jobs.
 - MongoDB 7 and 8.0, Redis 7.4.12 and 8.2.11, ClickHouse 24.8.14.39 and 25.8.33.6 specialist version/TLS workloads passed.

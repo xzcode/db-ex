@@ -10,7 +10,7 @@ concurrency:
 
 jobs:
   prepare:
-    if: "github.repository == 'xzcode/db-ex' && startsWith(github.event.head_commit.message, 'release: DB EX v0.5.1 preview')"
+    if: "github.repository == 'xzcode/ex-db' && startsWith(github.event.head_commit.message, 'release: DB EX v0.5.1 preview')"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:

@@ -57,13 +57,13 @@ try{
   const binding=spawnSync('docker',['port',nodeB,'8123/tcp'],{encoding:'utf8',timeout:10000})
   assert.equal(binding.status,0);assert.equal(binding.stdout.trim(),'127.0.0.1:'+ports[1],'Replica B host endpoint changed')
   // First check the actual authenticated server endpoint, then the same
-  // DB EX session and the replicated data. No write is automatically replayed.
+  // EX DB session and the replicated data. No write is automatically replayed.
   await poll('replica B authenticated HTTP readiness',async()=>{
    const r=await fetch('http://127.0.0.1:'+ports[1]+'/',{method:'POST',headers:{authorization:'Basic '+Buffer.from('dbex:'+password).toString('base64')},body:'SELECT 1',signal:AbortSignal.timeout(3000)})
    return r.ok&&(await r.text()).trim()==='1'
   })
   console.log('Replica B returned on its original host endpoint')
-  await poll('same DB EX session catches up after restart',async()=> (await query(1,'SELECT count() AS n FROM replicated')).rows[0]?.n==='2')
+  await poll('same EX DB session catches up after restart',async()=> (await query(1,'SELECT count() AS n FROM replicated')).rows[0]?.n==='2')
   await poll('both replicas active',async()=> (await report(0,'replicas')).rows[0]?.active_replicas==='2')
   console.log('ClickHouse replica outage, queued replication and catch-up after restart passed')
  }

@@ -1,12 +1,18 @@
-# DB EX
+# EX DB
 
-<img src="assets/ex-brand/icon.png" width="80" height="80" alt="DB EX logo" />
+Formerly DB EX; the repository and product name changed, while existing profiles, saved queries and backup formats remain compatible.
+
+<img src="assets/ex-brand/icon.png" width="80" height="80" alt="EX DB logo" />
 
 本地优先的桌面数据库工具，统一管理 **MySQL、MariaDB、MongoDB、Redis、SQLite、ClickHouse**。基于 Electron、Vue 3、TypeScript 与 Monaco，不依赖账号、云端服务或遥测。
 
-已发布版本及最新下载以 [Releases](https://github.com/xzcode/db-ex/releases) 为准。当前代码版本为 **1.2.4**，完善查询文档的保存与关闭流程及 macOS 原生图标适配；升级基线为已发布的 [v1.2.3](https://github.com/xzcode/db-ex/releases/tag/v1.2.3)。
+已发布版本及最新下载以 [Releases](https://github.com/xzcode/ex-db/releases) 为准。当前代码版本为 **1.2.4**（EX DB 品牌更名），完善查询文档的保存与关闭流程及 macOS 原生图标适配；升级基线为已发布的 [v1.2.3](https://github.com/xzcode/ex-db/releases/tag/v1.2.3)。
 
 v1.2.4 发行要求完整同提交验证及三平台 v1.2.3 → v1.2.4 升级验收。范围与门槛见 [v1.2.4 发行说明](docs/RELEASE_v1.2.4.md)、[对象设计器说明](docs/OBJECT_DESIGN.md) 和 [路线图](docs/ROADMAP.md)。macOS ARM64 使用 ad-hoc 签名、未经公证；Windows x64 未商业代码签名。
+
+## 从 DB EX 升级
+
+EX DB 使用原有应用 ID、加密格式、连接备份格式和本地配置目录。旧版安装包、历史发行名称及 SHA-256 不变。macOS 的新版应用名称为 EX DB.app；确认新应用正常读取原有配置后，可移除旧 DB EX.app（不要删除配置目录）。Linux DEB 保留原包身份以支持系统包升级，新命令为 \`ex-db\`。
 
 ## 功能
 
@@ -34,7 +40,7 @@ v1.2.4 发行要求完整同提交验证及三平台 v1.2.3 → v1.2.4 升级验
 
 ### 原生对象设计器与 v1.2.2（历史实现基线）
 
-`feature/object-design-native` 的第 1–8 批实现基线 [`74685da`](https://github.com/xzcode/db-ex/commit/74685daeb119e87a66ff9da0311bf232503e9a00) 已通过 **47/47 PR 检查**：集成测试 259 项通过、1 项旧 Redis 存档测试因环境跳过；完整 UI 运行 97/97 通过；对象设计器实库矩阵 7/7 通过。M13 的一次缓存步骤超时在同提交重跑后通过，详细运行记录见 [验收证据](docs/OBJECT_DESIGN.md#acceptance-and-evidence)。这些结果属于实现基线，不代替新版本候选的验收。
+`feature/object-design-native` 的第 1–8 批实现基线 [`74685da`](https://github.com/xzcode/ex-db/commit/74685daeb119e87a66ff9da0311bf232503e9a00) 已通过 **47/47 PR 检查**：集成测试 259 项通过、1 项旧 Redis 存档测试因环境跳过；完整 UI 运行 97/97 通过；对象设计器实库矩阵 7/7 通过。M13 的一次缓存步骤超时在同提交重跑后通过，详细运行记录见 [验收证据](docs/OBJECT_DESIGN.md#acceptance-and-evidence)。这些结果属于实现基线，不代替新版本候选的验收。
 
 除表、集合和 Key 创建/编辑外，当前分支加入 MySQL/MariaDB 高级字段及视图、触发器、函数、过程设计；SQLite 受保护的事务重建及视图/触发器；MongoDB 嵌套 Schema 规则；Redis UTF-8/Hex/Base64 精确字节和分页编辑；ClickHouse 六种 MergeTree 系列引擎、生成列、压缩编码、TTL、设置及物化操作。各设计器共用窗口缩放、主题、键盘导航和未保存修改提示。
 
@@ -53,8 +59,8 @@ v1.2.2 还修复 Redis 成员读取达到显示预算时的续页位置：List/S
 要求 Node.js **22.18+**、npm，以及相应平台的 Electron 桌面运行依赖。
 
 ```bash
-git clone https://github.com/xzcode/db-ex.git
-cd db-ex
+git clone https://github.com/xzcode/ex-db.git
+cd ex-db
 npm ci
 npm run dev
 ```
@@ -89,11 +95,11 @@ SSH 每一级都要提供独立核验过的 SHA-256 主机指纹，不自动信�
 
 代理与 SSH 都保留数据库目标主机名进行 TLS 校验。MySQL TLS 需要证书 DNS 身份：目标可以是 IP，但应另填证书覆盖的 DNS 名称；仅 IP SAN 的 MySQL 证书会被明确拒绝，避免驱动回退验证错误主机。MongoDB 的 `mongodb+srv` 仍需本机能够解析 DNS SRV/TXT；TCP 数据路径经过所选代理/隧道。Redis Sentinel/Cluster 发布的地址必须能被最后一级网络出口访问，且 TLS 证书需覆盖对应名称。
 
-连接与查询记录使用程序内置密钥自动加密，无需系统钥匙串、主密码或用户输入密钥。连接列表底部可导出全部连接，单条连接也可导出；备份包含加密密码和 URI，可在另一台 DB EX 直接导入。私钥和证书文件仍需自行复制，SSH 主机指纹需重新核验。由于内置密钥随公开程序发布，备份并非对持有程序者保密的安全容器，请妥善保管。旧版系统加密数据仅在迁移时可能需要原系统授权。详见 [安全说明](SECURITY.md)。
+连接与查询记录使用程序内置密钥自动加密，无需系统钥匙串、主密码或用户输入密钥。连接列表底部可导出全部连接，单条连接也可导出；备份包含加密密码和 URI，可在另一台 EX DB 直接导入。私钥和证书文件仍需自行复制，SSH 主机指纹需重新核验。由于内置密钥随公开程序发布，备份并非对持有程序者保密的安全容器，请妥善保管。旧版系统加密数据仅在迁移时可能需要原系统授权。详见 [安全说明](SECURITY.md)。
 
 ## 验证与发行
 
-[Verify DB EX](.github/workflows/ci.yml) 在 PR 上执行：
+[Verify EX DB](.github/workflows/ci.yml) 在 PR 上执行：
 
 1. 类型检查、安全/协议测试。
 2. 临时 MySQL 8.4、MongoDB 7、Redis 7 服务上的真实集成测试，包括经认证 SOCKS 路由的 SessionManager 连接、三成员 Mongo 副本集主节点切换、Redis 三主节点 Cluster 及 Sentinel 切换。

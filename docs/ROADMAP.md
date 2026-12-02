@@ -1,6 +1,6 @@
-# DB EX 路线图与交接
+# EX DB 路线图与交接
 
-当前代码版本为 **1.2.3**，已发布版本及下载以 [Releases](https://github.com/xzcode/db-ex/releases) 为准。v1.2.2 原生对象设计器已发布；v1.2.3 聚焦用户实际验收反馈及三平台升级，M14 自动化独立推进。历史阶段的验收结果不代替当前版本的检查。
+当前代码版本为 **1.2.3**，已发布版本及下载以 [Releases](https://github.com/xzcode/ex-db/releases) 为准。v1.2.2 原生对象设计器已发布；v1.2.3 聚焦用户实际验收反馈及三平台升级，M14 自动化独立推进。历史阶段的验收结果不代替当前版本的检查。
 
 ## 里程碑
 
@@ -72,9 +72,9 @@ MySQL 的单值尺寸需在驱动接收和解码之后才能判断；MongoDB 先
 
 ## 验证状态与复现
 
-首轮 CI（提交 `898ff9c`，[运行记录](https://github.com/xzcode/db-ex/actions/runs/45169885032)）已通过57项单元/协议/真实三库集成测试、5项UI测试，以及macOS ARM64、Windows x64、Linux x64安装包构建和打包后启动。三个平台的安装包/截图上传均因账号Actions存储配额耗尽而被GitHub拒绝，不能提供该轮产物下载。
+首轮 CI（提交 `898ff9c`，[运行记录](https://github.com/xzcode/ex-db/actions/runs/45169885032)）已通过57项单元/协议/真实三库集成测试、5项UI测试，以及macOS ARM64、Windows x64、Linux x64安装包构建和打包后启动。三个平台的安装包/截图上传均因账号Actions存储配额耗尽而被GitHub拒绝，不能提供该轮产物下载。
 
-后续加固增加了连接模板信任隔离、结果虚拟滚动及第6项UI回归、真实Mongo副本集/Redis Cluster/Sentinel故障切换验收。工作流按当前提交持续执行这些强制校验，最新结果见[Actions](https://github.com/xzcode/db-ex/actions)与[PR #1](https://github.com/xzcode/db-ex/pull/1)；跳过的测试不计为通过。仅诊断截图和安装包上传可因配额受限而非阻塞，代码、集成、UI、打包、真实启动和产物哈希检查仍为强制步骤。企业代理、证书体系和长期故障场景仍需对应部署环境验收。
+后续加固增加了连接模板信任隔离、结果虚拟滚动及第6项UI回归、真实Mongo副本集/Redis Cluster/Sentinel故障切换验收。工作流按当前提交持续执行这些强制校验，最新结果见[Actions](https://github.com/xzcode/ex-db/actions)与[PR #1](https://github.com/xzcode/ex-db/pull/1)；跳过的测试不计为通过。仅诊断截图和安装包上传可因配额受限而非阻塞，代码、集成、UI、打包、真实启动和产物哈希检查仍为强制步骤。企业代理、证书体系和长期故障场景仍需对应部署环境验收。
 
 ```bash
 npm ci
@@ -212,7 +212,7 @@ MySQL/MongoDB 集成测试用 `DB_EX_INTEGRATION=1` 显式开启，连接 `MYSQL
 ### 后续 UI 优化（用户反馈，2026-11-25）
 
 - [x] 移除空工作区欢迎页的宣传／数据库介绍、功能说明及重复操作入口，保持简洁的空工作区。保留左侧连接管理和偏好设置入口，不影响已保存连接、启动恢复或对象标签页。
-- [ ] 修复应用打开后图标显示异常：以已确认的 DB EX 图标资源为唯一来源，核对 macOS Dock／运行中应用图标、Windows 任务栏和窗口图标、Linux 桌面入口及运行时图标；检查实际打包产物和启动行为，确认问题后再修改，不另行设计图标。
+- [ ] 修复应用打开后图标显示异常：以已确认的 EX DB 图标资源为唯一来源，核对 macOS Dock／运行中应用图标、Windows 任务栏和窗口图标、Linux 桌面入口及运行时图标；检查实际打包产物和启动行为，确认问题后再修改，不另行设计图标。
 - [ ] 独立查询编辑器改为直接输入数据库原生查询语句的代码编辑区；MongoDB 不再要求拆分 Filter / Projection / Sort 表单或选择集合来拼接查询。重点提供语法高亮、上下文智能补全（命令、集合、字段、函数、操作符）、一键美化／格式化，执行、保存、结果展示继续保留。命令台和常规数据浏览的可视化筛选不受影响。MongoDB 自由查询执行方式须独立设计并遵守当前连接权限、写入确认和取消策略；不把任意 JavaScript 直接在应用主进程中执行。
 - [x] 合并连接列表与数据库资源浏览器为单一左侧导航树（参考用户提供的 Navicat 截图）：连接分组 → 连接 → 数据库 → 对象分类 → 表／集合／视图／查询等对象；连接成功后直接在该连接节点下按需展开资源，不再额外占用一列资源浏览器。支持多个连接独立展开／折叠、加载与刷新、颜色标记、原有右键操作及连接管理，切换对象仍通过右侧已有独立标签页完成。复用各数据库实际支持的对象分类；不因统一树结构伪造不支持的节点。保持搜索、断开、只读权限、会话状态及工作区恢复兼容，左侧仅保留一个可调宽导航栏。
 - [ ] 数据表格增加双击单元格原地快速编辑（参考用户提供的记录表格截图）：仅在已启用写入、对象允许修改且能安全定位记录时开启；普通标量直接在单元格内编辑，修改先保存在本地草稿中，Enter 结束当前单元格输入但不写入数据库，Esc 取消当前单元格编辑。参考用户补充的 Navicat 底部工具栏，在数据表格底部固定提供 ✓ 保存、× 取消两个按钮：无未保存修改时禁用，有修改时启用；✓ 提交当前记录的待保存修改（包含仍处于输入状态的单元格），使用现有写入确认与原值冲突检测，成功后更新原值快照并清除待保存标记；× 放弃当前记录的未保存修改、恢复原值，不发出数据库写入请求，也不影响其他记录的草稿。正在保存时禁用重复提交；保存失败保留草稿并显示错误。已保存的数据不通过 × 回滚。切换单元格不隐式保存，未提交修改须有清晰的状态标记。MongoDB 保留 BSON 类型（ObjectId、Int64、Decimal128、Date、Boolean、Null 等），关系型数据库保留字段类型和主键／原值校验，不将精确数值默认为 JavaScript number；复杂文档、数组、二进制或长内容使用适当的详细编辑器。未提交的编辑不能因切换、刷新而无提示丢失，提交失败保留草稿和原值。只读结果、投影后不能安全编辑的文档、缺少可靠行标识的记录以及 ClickHouse 初版不提供伪造的单行编辑能力；保留已有整行／文档编辑入口。
@@ -224,7 +224,7 @@ MySQL/MongoDB 集成测试用 `DB_EX_INTEGRATION=1` 显式开启，连接 `MYSQL
 - [x] MongoDB 创建索引窗口内置语法帮助：支持字段方向、选项参数、常用示例，返回时保留编辑内容；填入示例仅替换本地 JSON，不自动执行。14 种语言，相关单元及 UI 测试通过。
 
 - [x] 六种数据库连接统一使用对应品牌 SVG 图标（连接列表、临时会话、会话标签、新建连接及连接设置窗口）；离线本地资源，移除原通用字符图标。
-- [ ] 运行时 DB EX 图标代码已接入正式资源（macOS Dock PNG 与 ICNS 源一致；Windows/Linux 原生窗口图标及 Windows AppUserModelID），等待跨平台打包和实际 Dock／任务栏外观验收。
+- [ ] 运行时 EX DB 图标代码已接入正式资源（macOS Dock PNG 与 ICNS 源一致；Windows/Linux 原生窗口图标及 Windows AppUserModelID），等待跨平台打包和实际 Dock／任务栏外观验收。
 
 - 单栏资源树已实现：多个连接可同时独立展开，保留按连接的对象缓存、会话、分组、颜色及数据库右键菜单；移除独立资源浏览器及其分隔条。连接行压缩为单行，地址和 SSH/TLS/代理信息可悬停查看；唯一侧栏可调宽至 520px。8 项相关 UI 回归、类型检查和构建通过。
 
@@ -381,7 +381,7 @@ details, real test evidence and limits.
 v1.2.0 was published on 2026-11-30 at exact master commit 9232f29.
 All 33 master acceptance jobs passed, and the five native installers and
 three checksum files were verified and published. See
-[release](https://github.com/xzcode/db-ex/releases/tag/v1.2.0). Master then
+[release](https://github.com/xzcode/ex-db/releases/tag/v1.2.0). Master then
 adopted the pinned EX Brand V1.0 product artwork in 3ee26f6.
 
 ### v1.2.1 administration UI patch — published
@@ -391,14 +391,14 @@ live MySQL/MariaDB database encoding metadata, native structured table
 designer and accessible MongoDB collection creation. v1.2.1 was published
 on 2026-12-01 at 03:38 UTC from exact master commit `946bf9b`, with five native
 installers and three checksum files. Keep this release immutable. See
-[release](https://github.com/xzcode/db-ex/releases/tag/v1.2.1) and
+[release](https://github.com/xzcode/ex-db/releases/tag/v1.2.1) and
 [scope and evidence](ADMIN_CREATE.md). M14 automation is being developed
 independently and is not included.
 
 ### Native object designer refinement (independent feature)
 
 Tab-based visual create/edit workflows cover all six supported database
-engines, retaining DB EX's native models, appearance and write confirmations.
+engines, retaining EX DB's native models, appearance and write confirmations.
 Batches 1–8 are accepted at `74685da` and form the v1.2.2 scope; fresh acceptance
 is required for each versioned release head. Existing releases and M14 automation
 are separate. See [scope and acceptance](OBJECT_DESIGN.md).
@@ -429,7 +429,7 @@ below; each set of results applies only to its exact commit.
 | 7 — ClickHouse engine/options | Six MergeTree-family creation engines, structured arguments, compound types, DEFAULT/MATERIALIZED/ALIAS/codecs, keys/TTL/selected settings, separate materialization and native mutation status | Server ALTER restrictions remain; no arbitrary external-engine designer or automatic existing engine/partition migration. |
 | 8 — common designer UI | Shared resizable/maximizable panels, theme/spacing, selectable data, keyboard focus/tab navigation, accessible labels and unsaved-draft guards | Existing per-engine write/refresh semantics remain; new messages have English/Chinese resources with ordinary fallback for other locales. |
 
-Exact head [`74685da`](https://github.com/xzcode/db-ex/commit/74685daeb119e87a66ff9da0311bf232503e9a00)
+Exact head [`74685da`](https://github.com/xzcode/ex-db/commit/74685daeb119e87a66ff9da0311bf232503e9a00)
 passed **47/47 PR jobs**, with **259 integrated tests passed**, one existing
 Redis archive test skipped for its environment requirement, **97/97 UI cases
 in a clean full run**, and **7/7 native object-design jobs**. One M13 job timed
@@ -473,3 +473,6 @@ The detailed runs, local evidence and boundaries are in
 - Require all seven release workflows (47 jobs), same-SHA native packages,
   and actual v1.2.2 → v1.2.3 upgrade tests on the three platforms.
   See [release notes](RELEASE_v1.2.3.md).
+
+
+Brand migration: EX DB (formerly DB EX), repository xzcode/ex-db. Historical releases retain their published asset names; internal compatibility identifiers are unchanged.

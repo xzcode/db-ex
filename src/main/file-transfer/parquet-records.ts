@@ -85,7 +85,7 @@ export async function writeParquetRecords(path:string,fields:string[],kind:Datab
   const writer=new ByteWriter()
   const flush=async()=>{checkAborted(signal);if(writer.index){await file.writeFile(writer.getBytes());writer.index=0}}
   Object.assign(writer,{flush,finish:flush})
-  const pq=new ParquetWriter({writer,schema:[{name:'schema',num_children:names.length},...columns.map(c=>c.schema)],codec:'SNAPPY',statistics:false,createdBy:'DB EX',kvMetadata:[{key:codecMetadata,value:JSON.stringify(columns.map(c=>c.mode))}]})
+  const pq=new ParquetWriter({writer,schema:[{name:'schema',num_children:names.length},...columns.map(c=>c.schema)],codec:'SNAPPY',statistics:false,createdBy:'EX DB',kvMetadata:[{key:codecMetadata,value:JSON.stringify(columns.map(c=>c.mode))}]})
   let data:unknown[][]=names.map(()=>[]),size=0,count=0
   const write=async()=>{
    if(!count)return

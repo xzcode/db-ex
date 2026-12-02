@@ -1,4 +1,4 @@
-# DB EX 开发约束
+# EX DB 开发约束
 
 1. 本项目是本地优先的 Electron + Vue 3 + TypeScript 桌面数据库工具。
 2. `master` 作为稳定分支。功能开发建议从独立分支提交，合并前检查 typecheck/build。

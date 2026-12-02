@@ -16,6 +16,8 @@ import {publishNewFile} from './operations/publish-file'
 import { randomUUID } from 'node:crypto'
 import { normalizeWorkspaceWindows,PRIMARY_WORKSPACE,type WorkspaceWindow } from '../shared/workspace-windows'
 import { join, basename, extname, dirname } from 'node:path'
+import { mkdirSync } from 'node:fs'
+import { legacyProfilePath } from './storage/profile-path'
 import { readFile, stat, writeFile, mkdir, mkdtemp, rm, chmod } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import type { ConnectionConfig, DatabaseOperation, FileImport, QuerySnippet } from '../shared/types'
@@ -49,6 +51,11 @@ import { adapterOperationWrites } from './connections/adapters'
 import { transferFormat,normalizeClickHouseTransfer } from './operations/clickhouse-transfer'
 import { validateMongoDocumentEdit } from './operations/mongodb'
 
+// Branding is not a storage identity change. Keep the legacy default profile
+// before any stores, Chromium sessions, or windows initialize. Honor isolated
+// profiles supplied with Electron's explicit --user-data-dir option.
+const profilePath=legacyProfilePath(app.getPath('appData'),app.commandLine.hasSwitch('user-data-dir'))
+if(profilePath){mkdirSync(profilePath,{recursive:true,mode:0o700});app.setPath('userData',profilePath);app.setPath('sessionData',profilePath)}
 function getSystemLanguage(): string { return app.getPreferredSystemLanguages()[0] || app.getLocale() || 'en' }
 let currentLocale: Locale = 'en'
 const tr = (key: string, values: readonly unknown[] = []) => translate(currentLocale, key, values)
@@ -58,7 +65,7 @@ const migrationHistory=new MigrationHistory({
  async save(jobs){await writeJson('migration-history.secure.json',{version:1,encrypted:encrypt(jobs)})}
 })
 const migrations=new MigrationService(id=>store.get(id),modulePath=>{
- const child=utilityProcess.fork(modulePath,[],{stdio:'ignore',serviceName:'DB EX SQLite migration'})
+ const child=utilityProcess.fork(modulePath,[],{stdio:'ignore',serviceName:'EX DB SQLite migration'})
  return {send:message=>child.postMessage(message),onMessage:callback=>{child.on('message',callback)},onExit:callback=>{child.once('exit',callback)},onError:callback=>{child.on('error',callback)},kill:()=>{child.kill()}}
 },app.isPackaged?join(process.resourcesPath,'app.asar.unpacked','dist-electron','sqlite-worker.cjs'):join(__dirname,'sqlite-worker.cjs'),migrationHistory)
 const migrationTemplates=new MigrationTemplateStore({
@@ -74,15 +81,15 @@ const comparePresets=new ComparePresetStore({
  write:values=>writeJson('compare-presets.secure.json',{version:1,encrypted:encrypt(values)})
 })
 const comparisons=new DataCompareService(id=>store.get(id),modulePath=>{
- const child=utilityProcess.fork(modulePath,[],{stdio:'ignore',serviceName:'DB EX SQLite comparison'})
+ const child=utilityProcess.fork(modulePath,[],{stdio:'ignore',serviceName:'EX DB SQLite comparison'})
  return {send:message=>child.postMessage(message),onMessage:callback=>{child.on('message',callback)},onExit:callback=>{child.once('exit',callback)},onError:callback=>{child.on('error',callback)},kill:()=>{child.kill()}}
 },app.isPackaged?join(process.resourcesPath,'app.asar.unpacked','dist-electron','sqlite-worker.cjs'):join(__dirname,'sqlite-worker.cjs'),syncHistory)
 const fileTransfers=new FileTransferService(modulePath=>{
- const child=utilityProcess.fork(modulePath,[],{stdio:'ignore',serviceName:'DB EX file transfer'})
+ const child=utilityProcess.fork(modulePath,[],{stdio:'ignore',serviceName:'EX DB file transfer'})
  return {send:message=>child.postMessage(message),onMessage:callback=>{child.on('message',callback)},onExit:callback=>{child.once('exit',callback)},onError:callback=>{child.on('error',callback)},kill:()=>{child.kill()}}
 },app.isPackaged?join(process.resourcesPath,'app.asar.unpacked','dist-electron','sqlite-worker.cjs'):join(__dirname,'sqlite-worker.cjs'))
 const sessions = new SessionManager(modulePath=>{
-  const child=utilityProcess.fork(modulePath,[],{stdio:'ignore',serviceName:'DB EX SQLite'})
+  const child=utilityProcess.fork(modulePath,[],{stdio:'ignore',serviceName:'EX DB SQLite'})
   return {send:message=>child.postMessage(message),onMessage:callback=>{child.on('message',callback)},onExit:callback=>{child.once('exit',callback)},onError:callback=>{child.on('error',callback)},kill:()=>{child.kill()}}
 },app.isPackaged?join(process.resourcesPath,'app.asar.unpacked','dist-electron','sqlite-worker.cjs'):join(__dirname,'sqlite-worker.cjs'))
 const snippets = new SnippetStore()
@@ -163,7 +170,7 @@ function handler<T extends unknown[]>(fn: (win: BrowserWindow, ...args: T) => Pr
   }
 }
 async function confirm(win: BrowserWindow, message: string, detail: string, action = '确认执行'): Promise<void> {
-  await confirmOperation(win,tr(message),detail,{title:tr('DB EX · 操作确认'),cancel:tr('取消'),accept:tr(action),preview:tr('操作预览'),copy:tr('复制预览'),expand:tr('展开预览'),truncated:tr('预览内容过长；复制可获取完整内容。')})
+  await confirmOperation(win,tr(message),detail,{title:tr('EX DB · 操作确认'),cancel:tr('取消'),accept:tr(action),preview:tr('操作预览'),copy:tr('复制预览'),expand:tr('展开预览'),truncated:tr('预览内容过长；复制可获取完整内容。')})
 }
 function writes(op: DatabaseOperation, writable: boolean, kind:import('../shared/types').DatabaseKind): boolean {
   if (!op || typeof op !== 'object' || typeof op.action !== 'string') throw new Error('INVALID_OPERATION: 操作参数无效')
@@ -263,7 +270,7 @@ function registerIpc(): void {
   ipcMain.handle('compare:export-plan',handler(async(win,id:unknown)=>{
    const owner=win.webContents.id
    await confirm(win,'确认导出差异计划？',tr('审核文件包含完整记录与目标范围，请妥善保管；不会执行写入。'))
-   const result=await dialog.showSaveDialog(win,{defaultPath:'db-ex-difference-review.jsonl',filters:[{name:'JSONL',extensions:['jsonl']}]})
+   const result=await dialog.showSaveDialog(win,{defaultPath:'ex-db-difference-review.jsonl',filters:[{name:'JSONL',extensions:['jsonl']}]})
    if(result.canceled||!result.filePath)return false
    if(!windows.has(owner)||quitting)throw Error('SESSION_CLOSED: 会话已关闭，请重新连接')
    return comparisons.exportPlan(owner,id,result.filePath)
@@ -371,10 +378,10 @@ function registerIpc(): void {
     try { return `连接成功：${info.kind} · ${info.displayHost}` } finally { await sessions.disconnect(info.id) }
   }))
   ipcMain.handle('connections:disconnect', sessionHandler((_win, id: string) => disconnectOwned(id)))
-  ipcMain.handle('connections:import', handler(async win => { const file = await openText(win, '导入 DB EX 连接备份', 16 * 1024 * 1024); if (!file) return 0; return store.importConnections(JSON.parse(file.text)) }))
+  ipcMain.handle('connections:import', handler(async win => { const file = await openText(win, '导入 EX DB 连接备份', 16 * 1024 * 1024); if (!file) return 0; return store.importConnections(JSON.parse(file.text)) }))
   ipcMain.handle('connections:export', handler((win, id?: string) => {
     if (id !== undefined) validateId(id)
-    return saveText(win, id ? 'db-ex-connection.json' : 'db-ex-connections.json', JSON.stringify(store.exportConnections(id), null, 2), 'json', '导出 DB EX 连接备份（含加密凭据）', 16 * 1024 * 1024)
+    return saveText(win, id ? 'ex-db-connection.json' : 'ex-db-connections.json', JSON.stringify(store.exportConnections(id), null, 2), 'json', '导出 EX DB 连接备份（含加密凭据）', 16 * 1024 * 1024)
   }))
   ipcMain.handle('connections:ssh-config', handler(async win => { const file = await openText(win, '选择 SSH config 文件', 1024 * 1024); return file ? parseSshConfig(file.text) : null }))
   ipcMain.handle('explorer:roots', sessionHandler((_win, id: string) => sessions.roots(id)))
@@ -549,7 +556,7 @@ function registerIpc(): void {
 // Use the same approved generated artwork as the installed app bundle.
 function runtimeIconPath():string {
   const mac=process.platform==='darwin'
-  return app.isPackaged?join(process.resourcesPath,'icons',mac?'db-ex-mac.png':'db-ex.png'):join(app.getAppPath(),'build',mac?'icon-mac.png':'icon.png')
+  return app.isPackaged?join(process.resourcesPath,'icons',mac?'ex-db-mac.png':'ex-db.png'):join(app.getAppPath(),'build',mac?'icon-mac.png':'icon.png')
 }
 function runtimeIcon(){
   const image=nativeImage.createFromPath(runtimeIconPath())
@@ -557,7 +564,7 @@ function runtimeIcon(){
 }
 function createWindow(id=PRIMARY_WORKSPACE,bounds?:WorkspaceWindow['bounds']): void {
   const safeBounds=bounds&&screen.getAllDisplays().some(d=>bounds.x<d.workArea.x+d.workArea.width-100&&bounds.y<d.workArea.y+d.workArea.height-100&&bounds.x+bounds.width>d.workArea.x+100&&bounds.y+bounds.height>d.workArea.y+100)?bounds:undefined
-  const win = new BrowserWindow({ title: 'DB EX', width: 1440, height: 900,...safeBounds, minWidth: 1040, minHeight: 640,
+  const win = new BrowserWindow({ title: 'EX DB', width: 1440, height: 900,...safeBounds, minWidth: 1040, minHeight: 640,
     backgroundColor: '#111821', show: false,
     icon: process.platform==='darwin'&&app.isPackaged?undefined:runtimeIcon(),
     // On macOS retain AppKit's real traffic-light controls and extend web content
@@ -602,7 +609,7 @@ app.whenReady().then(async () => {
   startupWindowId=initial?.id||PRIMARY_WORKSPACE
   createWindow(startupWindowId,initial?.bounds)
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
-}).catch(error => { dialog.showErrorBox(tr('DB EX 启动失败'), localizeMessage(currentLocale, safeError(error).message)); app.quit() })
+}).catch(error => { dialog.showErrorBox(tr('EX DB 启动失败'), localizeMessage(currentLocale, safeError(error).message)); app.quit() })
 app.on('window-all-closed', () => { void sessions.closeAll(); if (process.platform !== 'darwin') app.quit() })
 app.on('before-quit', event => {
   if (quitting) return

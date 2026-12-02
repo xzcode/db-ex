@@ -14,7 +14,7 @@ concurrency:
 jobs:
   publish:
     if: >-
-      github.repository == 'xzcode/db-ex' &&
+      github.repository == 'xzcode/ex-db' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.conclusion == 'success' &&
       startsWith(github.event.workflow_run.head_commit.message, 'release: DB EX v0.5.5')

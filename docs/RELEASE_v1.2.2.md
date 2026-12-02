@@ -2,7 +2,7 @@
 
 Native object-designer batches 1–8 extend creation and editing across DB EX's
 six database engines. The prior published upgrade baseline is
-[v1.2.1](https://github.com/xzcode/db-ex/releases/tag/v1.2.1), released from
+[v1.2.1](https://github.com/xzcode/ex-db/releases/tag/v1.2.1), released from
 `946bf9b` on 2026-12-01 at 03:38 UTC with five native installers and three
 SHA-256 manifests. Previous versions, tags and assets remain unchanged.
 
@@ -84,7 +84,7 @@ scope, including ClickHouse manual-review-only difference synchronization.
 
 ## Accepted implementation baseline
 
-Commit [`74685da`](https://github.com/xzcode/db-ex/commit/74685daeb119e87a66ff9da0311bf232503e9a00)
+Commit [`74685da`](https://github.com/xzcode/ex-db/commit/74685daeb119e87a66ff9da0311bf232503e9a00)
 completed batches 1–8 and passed **47/47 PR acceptance jobs**. Its recorded
 results are **259 integrated tests passed**, zero failures and **one existing
 Redis archive environment skip**; **97/97 UI cases in a clean full run**; and

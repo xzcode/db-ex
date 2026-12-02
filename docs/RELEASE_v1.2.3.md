@@ -1,7 +1,7 @@
 # DB EX v1.2.3 — Object designer and database workspace refinements
 
 This maintenance release addresses real desktop acceptance feedback on v1.2.2.
-The published upgrade baseline is [v1.2.2](https://github.com/xzcode/db-ex/releases/tag/v1.2.2), commit \`375b523\`. Earlier releases and their assets remain unchanged.
+The published upgrade baseline is [v1.2.2](https://github.com/xzcode/ex-db/releases/tag/v1.2.2), commit \`375b523\`. Earlier releases and their assets remain unchanged.
 
 ## Changes
 
@@ -43,4 +43,4 @@ not commercially code signed.
 
 Events are inspection-only in this release. Native backup/restore still
 requires the relevant installed executable. No changes are made to the
-user's production databases as part of acceptance. See [PR #26](https://github.com/xzcode/db-ex/pull/26).
+user's production databases as part of acceptance. See [PR #26](https://github.com/xzcode/ex-db/pull/26).
