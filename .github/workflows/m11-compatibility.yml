@@ -13,7 +13,7 @@ concurrency:
 jobs:
   engines:
     if: >-
-      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m11-') || startsWith(github.head_ref, 'feature/m12-') || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.head_ref, 'feature/object-design') || startsWith(github.head_ref, 'fix/designer-') || startsWith(github.event.head_commit.message, 'release: DB EX v1.')
+      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m11-') || startsWith(github.head_ref, 'feature/m12-') || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.head_ref, 'feature/object-design') || (startsWith(github.head_ref, 'fix/designer-') || startsWith(github.head_ref, 'fix/query-document-')) || startsWith(github.event.head_commit.message, 'release: DB EX v1.')
     name: TLS and version matrix (${{ matrix.engine }} / ${{ matrix.image }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -49,7 +49,7 @@ jobs:
         run: bash scripts/test-m11-engine-docker.sh "$ENGINE" "$IMAGE"
   cluster:
     if: >-
-      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m11-') || startsWith(github.head_ref, 'feature/m12-') || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.head_ref, 'feature/object-design') || startsWith(github.head_ref, 'fix/designer-') || startsWith(github.event.head_commit.message, 'release: DB EX v1.')
+      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m11-') || startsWith(github.head_ref, 'feature/m12-') || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.head_ref, 'feature/object-design') || (startsWith(github.head_ref, 'fix/designer-') || startsWith(github.head_ref, 'fix/query-document-')) || startsWith(github.event.head_commit.message, 'release: DB EX v1.')
     name: ClickHouse two-server replication, distributed reads and recovery
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -65,7 +65,7 @@ jobs:
       - run: bash scripts/test-m11-clickhouse-cluster-docker.sh
   sqlite:
     if: >-
-      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m11-') || startsWith(github.head_ref, 'feature/m12-') || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.head_ref, 'feature/object-design') || startsWith(github.head_ref, 'fix/designer-') || startsWith(github.event.head_commit.message, 'release: DB EX v1.')
+      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m11-') || startsWith(github.head_ref, 'feature/m12-') || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.head_ref, 'feature/object-design') || (startsWith(github.head_ref, 'fix/designer-') || startsWith(github.head_ref, 'fix/query-document-')) || startsWith(github.event.head_commit.message, 'release: DB EX v1.')
     name: SQLite large-file, backup, WAL and cancellation
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -82,7 +82,7 @@ jobs:
       - run: node --import tsx scripts/test-m11-sqlite.ts
   upgrade:
     if: >-
-      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m11-') || startsWith(github.head_ref, 'feature/m12-') || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.head_ref, 'feature/object-design') || startsWith(github.head_ref, 'fix/designer-') || startsWith(github.event.head_commit.message, 'release: DB EX v1.')
+      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m11-') || startsWith(github.head_ref, 'feature/m12-') || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.head_ref, 'feature/object-design') || (startsWith(github.head_ref, 'fix/designer-') || startsWith(github.head_ref, 'fix/query-document-')) || startsWith(github.event.head_commit.message, 'release: DB EX v1.')
     name: Native installation and upgrade (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -121,6 +121,7 @@ jobs:
             1.2.1) previous=1.2.0 ;;
             1.2.2) previous=1.2.1 ;;
             1.2.3) previous=1.2.2 ;;
+            1.2.4) previous=1.2.3 ;;
             *) echo "::error::No upgrade baseline configured for $version"; exit 1 ;;
           esac
           echo "DBEX_M11_PREVIOUS_VERSION=$previous" >> "$GITHUB_ENV"

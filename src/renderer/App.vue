@@ -48,6 +48,14 @@ import { useConfirmation } from './composables/useConfirmation'
 import type { ConnectionAppearancePatch, ConnectionDraft, ExplorerNode, SavedConnection, SessionInfo } from '../shared/types'
 
 interface ObjectTab {node:ExplorerNode;tab?:WorkbenchTab;requestedTab?:WorkbenchTab;tabRequest?:number;busy?:boolean;dirty?:boolean;mounted?:boolean}
+interface QueryEditorHandle {requestClose:()=>Promise<boolean>}
+const queryEditors=new Map<string,QueryEditorHandle>()
+const queryEditorKey=(id:string,tabId:string)=>JSON.stringify([id,tabId])
+function registerQueryEditor(id:string,tabId:string,instance:unknown){
+ const key=queryEditorKey(id,tabId)
+ if(instance&&typeof (instance as QueryEditorHandle).requestClose==='function')queryEditors.set(key,instance as QueryEditorHandle)
+ else queryEditors.delete(key)
+}
 interface ExplorerState { roots: ExplorerNode[]; children: Record<string, ExplorerNode[]>; expanded: string[]; selected?: ExplorerNode; tab?:WorkbenchTab; busy: boolean; loading: Set<string>; tabs:ObjectTab[]; activeObject?:string; catalog?:ExplorerNode; catalogVisible:boolean; catalogSelection?:ExplorerNode; catalogBusy?:boolean; catalogRevision?:number; baseBusy?:boolean; externalQueryTasks?:Set<string>; baseTab?:WorkbenchTab }
 const connections = ref<SavedConnection[]>([])
 const sessions = ref<SessionInfo[]>([])
@@ -161,18 +169,34 @@ function catalogNodes(state?:ExplorerState):ExplorerNode[]{
 }
 function objectTabTitle(node:ExplorerNode){return node.kind==='sql-category'||node.kind==='mongo-category'||node.kind==='database-query'||node.kind==='query-folder'||node.kind==='saved-query'&&!node.queryId?t(node.label):node.label}
 function objectTabTooltip(node:ExplorerNode,session:SessionInfo){return objectTabTitle(node)+(node.database?'@'+node.database:'')+' ('+session.name+')'}
+async function mayCloseTab(id:string,state:ExplorerState,item:ObjectTab):Promise<boolean>{
+ if(!item.dirty)return true
+ if(item.node.kind!=='saved-query')return confirm({title:t('关闭'),message:t('关闭标签页将丢弃未保存的修改。'),danger:false,confirmLabel:t('关闭')})
+ const editor=queryEditors.get(queryEditorKey(id,item.node.id))
+ if(!editor)return false
+ current.value=id;openObject(state,item.node,item.tab)
+ await nextTick()
+ return editor.requestClose()
+}
 async function closeObject(id:string,objectId:string){
  const state=explorers[id];if(!state||sessionBusy(state))return
  const index=state.tabs.findIndex(x=>x.node.id===objectId);if(index<0)return
  const item=state.tabs[index]!
- if(item.dirty&&!await confirm({title:t('关闭'),message:t('关闭标签页将丢弃未保存的修改。'),danger:false,confirmLabel:t('关闭')}))return
- if(explorers[id]!==state||sessionBusy(state))return
+ if(!await mayCloseTab(id,state,item))return
+ // Saving refreshes the query catalog asynchronously. That unrelated
+ // refresh must not veto a successful Save & Close.
+ if(explorers[id]!==state||!state.tabs.includes(item)||item.busy)return
  state.tabs=state.tabs.filter(x=>x.node.id!==objectId)
  if(state.activeObject===objectId){
    const next=state.tabs[Math.max(0,index-1)]
    if(next)openObject(state,next.node)
    else showCatalog(state)
  }
+}
+async function mayCloseTabs(id:string,items:ObjectTab[]):Promise<boolean>{
+ const state=explorers[id];if(!state)return false
+ for(const item of items){if(explorers[id]!==state||!await mayCloseTab(id,state,item))return false}
+ return true
 }
 async function loadCatalog(id:string,node:ExplorerNode,force=false){
  const state=explorers[id];if(!state||state.loading.has(node.id)||(!force&&state.children[node.id]))return
@@ -353,7 +377,7 @@ function removeSession(id: string) {
 async function disconnect(id: string) {
   const session = sessions.value.find(item => item.id === id)
   if (!session) return
-  if(explorers[id]?.tabs.some(tab=>tab.dirty)&&!await confirm({title:t('关闭'),message:t('关闭标签页将丢弃未保存的修改。'),danger:false,confirmLabel:t('关闭')}))return
+  if(!await mayCloseTabs(id,[...(explorers[id]?.tabs||[])]))return
   if (session.transaction && !await confirm({ title: t('断开并回滚事务'), message: t('“{0}”仍有打开的事务。断开连接会回滚尚未提交的修改。', [session.name]), danger: true, confirmLabel: t('回滚并断开') })) return
   await task(async () => { await window.dbex.disconnect(id);if(session.connectionId)pendingWorkspace.value=forgetWorkspaceConnection(pendingWorkspace.value,session.connectionId); removeSession(id) })
 }
@@ -416,7 +440,7 @@ async function catalogQueryAction(id:string,action:'copy'|'delete'|'export'|'exp
  const database=folder.database,mode=folderQueryMode(folder)
  const opened=node?.queryId?state.tabs.find(tab=>tab.node.queryId===node.queryId):undefined
  if((action==='delete'||action==='rename')&&opened?.dirty){error.value='请先保存或关闭已修改的查询。';return}
- if(action==='rename'&&opened){error.value='请在已打开的查询编辑器内修改名称并保存。';return}
+ if(action==='rename'&&opened){error.value='请先关闭已打开的查询，再重命名。';return}
  const ok=await task(async()=>{
    if(action==='import')await window.dbex.importSavedQuery(id,database,mode)
    else if(node?.queryId){
@@ -603,7 +627,7 @@ async function dbMenuAction(action:DatabaseMode|'programs'|'create-object'|'clos
   if(action==='cli'){if(database&&['mysql','mariadb','sqlite'].includes(session.kind))cliDialog.value={sessionId:session.id,database};return}
   if(action==='native'){if(database&&databaseCapabilities(session.kind).backup==='native-tools')nativeDialog.value={sessionId:session.id,database};return}
   if(action==='refresh'){if(menu.node)await loadCatalog(session.id,menu.node,true);else await refreshRoots(session.id,true);return}
-  if(action==='close'){if(state.tabs.some(tab=>tab.node.database===database&&tab.dirty)&&!await confirm({title:t('关闭'),message:t('关闭标签页将丢弃未保存的修改。'),danger:false,confirmLabel:t('关闭')}))return;clearDatabase(state,database);return}
+  if(action==='close'){if(!await mayCloseTabs(session.id,state.tabs.filter(tab=>tab.node.database===database)))return;clearDatabase(state,database);return}
   if(action==='query'){
     if(!database)return
     openQuery(session.id,database)
@@ -744,7 +768,7 @@ onBeforeUnmount(() => { stopResize?.(); window.removeEventListener('pointerdown'
     <DatabaseWorkbench v-if="session.kind!=='clickhouse'" v-show="!explorers[session.id]?.catalogVisible&&!explorers[session.id]?.activeObject" :session="session" :node="session.kind==='redis'?explorers[session.id]?.selected:undefined" :initial-tab="explorers[session.id]?.baseTab" :active="session.id===current&&!explorers[session.id]?.catalogVisible&&!explorers[session.id]?.activeObject" @tab-change="workbenchTabChanged(session.id,$event)" @busy-change="workbenchBusyChanged(session.id,$event)" @update-session="updateSession" @disconnect="removeSession(session.id)" @refresh-tree="refreshRoots(session.id)" />
     <template v-for="item in explorers[session.id]?.tabs||[]" :key="item.node.id">
     <template v-if="item.mounted">
-      <SavedQueryEditor v-if="item.node.kind==='saved-query'" v-show="explorers[session.id]?.activeObject===item.node.id" :session="session" :available-sessions="sessions" :node="item.node" :active="session.id===current&&explorers[session.id]?.activeObject===item.node.id" :table-suggestions="Object.values(explorers[session.id]?.children||{}).flat().filter(n=>(n.kind==='table'||n.kind==='view')&&n.database===item.node.database).map(n=>n.label)" @saved="querySaved(session.id,item.node.id,$event)" @busy-change="workbenchBusyChanged(session.id,$event,item.node.id)" @dirty-change="workbenchDirtyChanged(session.id,$event,item.node.id)" @update-session="updateSession" @execution-busy="(id,value)=>workbenchExternalQueryBusy(session.id,item.node.id,id,value)" @disconnect="removeSession($event)" />
+      <SavedQueryEditor v-if="item.node.kind==='saved-query'" :ref="instance=>registerQueryEditor(session.id,item.node.id,instance)" v-show="explorers[session.id]?.activeObject===item.node.id" :session="session" :available-sessions="sessions" :node="item.node" :active="session.id===current&&explorers[session.id]?.activeObject===item.node.id" :table-suggestions="Object.values(explorers[session.id]?.children||{}).flat().filter(n=>(n.kind==='table'||n.kind==='view')&&n.database===item.node.database).map(n=>n.label)" @saved="querySaved(session.id,item.node.id,$event)" @busy-change="workbenchBusyChanged(session.id,$event,item.node.id)" @dirty-change="workbenchDirtyChanged(session.id,$event,item.node.id)" @update-session="updateSession" @execution-busy="(id,value)=>workbenchExternalQueryBusy(session.id,item.node.id,id,value)" @disconnect="removeSession($event)" />
     <ClickHouseWorkbench v-else-if="session.kind==='clickhouse'" v-show="explorers[session.id]?.activeObject===item.node.id" :session="session" :node="item.node" :active="session.id===current&&explorers[session.id]?.activeObject===item.node.id" :initial-tab="item.tab" :requested-tab="item.requestedTab" :tab-request="item.tabRequest" @tab-change="workbenchTabChanged(session.id,$event,item.node.id)" @busy-change="workbenchBusyChanged(session.id,$event,item.node.id)" @dirty-change="workbenchDirtyChanged(session.id,$event,item.node.id)" @update-session="updateSession" @design-object="openDesignObject(session.id,item.node)" @disconnect="removeSession(session.id)" />
     <DatabaseWorkbench v-else v-show="explorers[session.id]?.activeObject===item.node.id"  :session="session" :node="item.node" :initial-tab="item.tab" :requested-tab="item.requestedTab" :tab-request="item.tabRequest" :active="session.id===current&&explorers[session.id]?.activeObject===item.node.id" :table-suggestions="Object.values(explorers[session.id]?.children || {}).flat().filter(n=>(n.kind==='table'||n.kind==='view')&&n.database===item.node.database).map(n=>n.label)" @tab-change="workbenchTabChanged(session.id,$event,item.node.id)" @busy-change="workbenchBusyChanged(session.id,$event,item.node.id)" @dirty-change="workbenchDirtyChanged(session.id,$event,item.node.id)" @update-session="updateSession" @design-object="openDesignObject(session.id,item.node)" @disconnect="removeSession(session.id)" @refresh-tree="refreshRoots(session.id)" />
     </template>

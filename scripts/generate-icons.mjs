@@ -29,4 +29,15 @@ for(const [name,{name:source,sha256}] of Object.entries(paths)){
  if(createHash('sha256').update(data).digest('hex')!==sha256)throw Error('EX_BRAND_ICON_MISMATCH: '+source)
  await writeFile('build/'+name,data)
 }
-console.log('Verified EX Brand V1.0 DB EX application icons')
+// Icon Composer uses the full-canvas locked artwork, without the legacy
+// macOS safe-area inset. macOS supplies the single outer enclosure.
+const iconPackage='build/DBEX.icon'
+await mkdir(iconPackage+'/Assets',{recursive:true})
+await writeFile(iconPackage+'/Assets/DBEX.png',await readFile('build/icon.png'))
+const composition={
+ fill:{solid:'srgb:0.07843,0.14510,0.21961,1.00000'},
+ groups:[{layers:[{'image-name':'DBEX.png',name:'DB EX'}],shadow:{kind:'none',opacity:0},translucency:{enabled:false,value:0},specular:false}],
+ 'supported-platforms':{squares:'shared'}
+}
+await writeFile(iconPackage+'/icon.json',JSON.stringify(composition,null,2)+'\n')
+console.log('Verified EX Brand V1.0 DB EX application icons and generated native macOS composition')

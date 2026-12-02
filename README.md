@@ -4,9 +4,9 @@
 
 本地优先的桌面数据库工具，统一管理 **MySQL、MariaDB、MongoDB、Redis、SQLite、ClickHouse**。基于 Electron、Vue 3、TypeScript 与 Monaco，不依赖账号、云端服务或遥测。
 
-已发布版本及最新下载以 [Releases](https://github.com/xzcode/db-ex/releases) 为准。当前代码版本为 **1.2.3**，在 v1.2.2 原生对象设计器基础上修复真实桌面验收反馈；升级基线为已发布的 [v1.2.2](https://github.com/xzcode/db-ex/releases/tag/v1.2.2)。
+已发布版本及最新下载以 [Releases](https://github.com/xzcode/db-ex/releases) 为准。当前代码版本为 **1.2.4**，完善查询文档的保存与关闭流程及 macOS 原生图标适配；升级基线为已发布的 [v1.2.3](https://github.com/xzcode/db-ex/releases/tag/v1.2.3)。
 
-v1.2.3 发行要求完整同提交验证及三平台 v1.2.2 → v1.2.3 升级验收。范围与门槛见 [v1.2.3 发行说明](docs/RELEASE_v1.2.3.md)、[对象设计器说明](docs/OBJECT_DESIGN.md) 和 [路线图](docs/ROADMAP.md)。macOS ARM64 使用 ad-hoc 签名、未经公证；Windows x64 未商业代码签名。
+v1.2.4 发行要求完整同提交验证及三平台 v1.2.3 → v1.2.4 升级验收。范围与门槛见 [v1.2.4 发行说明](docs/RELEASE_v1.2.4.md)、[对象设计器说明](docs/OBJECT_DESIGN.md) 和 [路线图](docs/ROADMAP.md)。macOS ARM64 使用 ad-hoc 签名、未经公证；Windows x64 未商业代码签名。
 
 ## 功能
 

@@ -17,4 +17,16 @@ if ! find "$app/Contents/Resources" -maxdepth 1 -name '*.icns' -size +10k -print
   echo "::error::Custom ICNS application icon is missing from the app bundle"
   exit 1
 fi
-echo "Validated ad-hoc app signature and embedded ICNS icon."
+# The legacy ICNS fallback alone is insufficient on Tahoe.
+plist="$app/Contents/Info.plist"
+icon_name=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconName' "$plist")
+if [[ "$icon_name" != "Icon" || ! -s "$app/Contents/Resources/Assets.car" ]]; then
+  echo "::error::Compiled Icon Composer asset catalog is missing"
+  exit 1
+fi
+echo "Validated ad-hoc signature, native icon catalog and legacy fallback."
+sw_vers
+# Export the icon resolved by AppKit for the actual installed bundle.
+mkdir -p release/icon-evidence
+swift scripts/render-macos-icon.swift "$app" release/icon-evidence/dbex-system-icon.png
+test -s release/icon-evidence/dbex-system-icon.png

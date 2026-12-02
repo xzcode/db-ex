@@ -559,7 +559,7 @@ function createWindow(id=PRIMARY_WORKSPACE,bounds?:WorkspaceWindow['bounds']): v
   const safeBounds=bounds&&screen.getAllDisplays().some(d=>bounds.x<d.workArea.x+d.workArea.width-100&&bounds.y<d.workArea.y+d.workArea.height-100&&bounds.x+bounds.width>d.workArea.x+100&&bounds.y+bounds.height>d.workArea.y+100)?bounds:undefined
   const win = new BrowserWindow({ title: 'DB EX', width: 1440, height: 900,...safeBounds, minWidth: 1040, minHeight: 640,
     backgroundColor: '#111821', show: false,
-    icon: runtimeIcon(),
+    icon: process.platform==='darwin'&&app.isPackaged?undefined:runtimeIcon(),
     // On macOS retain AppKit's real traffic-light controls and extend web content
     // into the old title bar. Other operating systems keep their native frames.
     ...windowChromeOptions(process.platform),
@@ -580,7 +580,9 @@ function createWindow(id=PRIMARY_WORKSPACE,bounds?:WorkspaceWindow['bounds']): v
 app.whenReady().then(async () => {
   currentLocale = resolveLocale('system', getSystemLanguage())
   if(process.platform==='win32')app.setAppUserModelId('dev.dbex.desktop')
-  if(process.platform==='darwin'){
+  if(process.platform==='darwin'&&!app.isPackaged){
+    // Packaged macOS apps use the compiled icon catalog. A runtime PNG
+    // override would restore the legacy icon wrapping behavior.
     const image=runtimeIcon()
     if(image)app.dock?.setIcon(image)
   }

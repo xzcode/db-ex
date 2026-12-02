@@ -7,6 +7,8 @@ on:
       - 'build/entitlements.mac.plist'
       - 'scripts/generate-icons.mjs'
       - 'scripts/verify-mac-package.sh'
+      - 'scripts/render-macos-icon.swift'
+      - 'assets/ex-brand/**'
       - 'scripts/smoke-electron.mjs'
       - 'src/main/index.ts'
       - 'src/preload/index.ts'
@@ -23,8 +25,8 @@ permissions:
 jobs:
   mac-adhoc:
     if: >-
-      github.event_name != 'push' || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.3'))
-    runs-on: macos-15
+      github.event_name != 'push' || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.3') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.4')))
+    runs-on: macos-26
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
@@ -46,3 +48,9 @@ jobs:
         run: npm run smoke:electron
         env:
           DB_EX_PACKAGED: '1'
+      - name: Upload system-resolved icon evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-ex-macos-system-icon
+          path: release/icon-evidence/dbex-system-icon.png
+          if-no-files-found: error

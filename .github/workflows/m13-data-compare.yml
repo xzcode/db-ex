@@ -13,7 +13,7 @@ concurrency:
 jobs:
   server-compare:
     if: >-
-      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.head_ref, 'feature/object-design') || startsWith(github.head_ref, 'fix/designer-') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.0') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.1') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.3'))
+      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.head_ref, 'feature/object-design') || (startsWith(github.head_ref, 'fix/designer-') || startsWith(github.head_ref, 'fix/query-document-')) || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.0') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.1') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.3') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.4')))
     name: Comparison and guarded synchronization (${{ matrix.image }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -46,7 +46,7 @@ jobs:
 
   sqlite-compare:
     if: >-
-      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.head_ref, 'feature/object-design') || startsWith(github.head_ref, 'fix/designer-') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.0') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.1') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.3'))
+      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.head_ref, 'feature/object-design') || (startsWith(github.head_ref, 'fix/designer-') || startsWith(github.head_ref, 'fix/query-document-')) || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.0') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.1') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.3') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.4')))
     name: SQLite exact large-table comparison
     runs-on: ubuntu-latest
     timeout-minutes: 12

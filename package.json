@@ -1,6 +1,6 @@
 {
   "name": "db-ex",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "private": true,
   "type": "module",
   "description": "DB EX — local-first database explorer for MySQL, MariaDB, MongoDB, Redis, SQLite and ClickHouse",
@@ -94,10 +94,13 @@
       "category": "public.app-category.developer-tools",
       "hardenedRuntime": true,
       "notarize": false,
-      "icon": "build/icon.icns",
+      "icon": "build/DBEX.icon",
       "identity": "-",
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist"
+    },
+    "dmg": {
+      "icon": "build/icon.icns"
     },
     "win": {
       "target": [
