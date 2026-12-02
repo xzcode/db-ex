@@ -49,6 +49,7 @@ jobs:
         env:
           DB_EX_PACKAGED: '1'
       - name: Upload system-resolved icon evidence
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: db-ex-macos-system-icon
