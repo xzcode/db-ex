@@ -101,14 +101,14 @@ try{
   return {sqliteId:sqlite.id,sqlId:sql.id,queryId:query.id}
  },file)
  let previousTemplate,compareTarget,previousPreset
- if(['1.1.0','1.2.0','1.2.1'].includes(previousVersion)){
+ if(['1.1.0','1.2.0','1.2.1','1.2.2'].includes(previousVersion)){
   const saved=await page.evaluate(async ({file,sourceId})=>{
    const target=await window.dbex.saveConnection({name:'Previous migration target',kind:'sqlite',host:'',port:0,filePath:file,ssh:{enabled:false},tls:{enabled:false}})
    const template=await window.dbex.saveMigrationTemplate({name:'Previous M12 migration configuration',request:{source:{connectionId:sourceId,database:'main'},target:{connectionId:target.id,database:'main'},mode:'data',objects:['records']}})
    return {targetId:target.id,template}
   },{file:comparisonFile,sourceId:state.sqliteId})
   previousTemplate=saved.template;compareTarget=saved.targetId
-  if(['1.2.0','1.2.1'].includes(previousVersion)){
+  if(['1.2.0','1.2.1','1.2.2'].includes(previousVersion)){
    previousPreset=await page.evaluate(async ({sourceId,targetId})=>window.dbex.saveComparePreset({name:'Previous M13 comparison configuration',requests:[{source:{connectionId:sourceId,database:'main',entity:'records'},target:{connectionId:targetId,database:'main',entity:'records'}}]}),{sourceId:state.sqliteId,targetId:compareTarget})
   }
  }
@@ -131,7 +131,7 @@ try{
  },state)
  assert.equal(actual.sql?.color,'#abcdef');assert.equal(actual.sql?.group,'Upgrade');assert(actual.secretFields.includes('password'));assert.equal(actual.password,undefined);assert.equal(actual.writable,false)
  assert.equal(actual.result,'upgrade-preserved');assert.equal(actual.note,'keep me');assert.equal(actual.draft,'SELECT 42 AS draft')
- if(['1.1.0','1.2.0','1.2.1','1.2.2'].includes(currentVersion)){
+ if(['1.1.0','1.2.0','1.2.1','1.2.2','1.2.3'].includes(currentVersion)){
   // Check the new installed app's real migration IPC and packaged SQLite
   // worker after the old application's profile has been retained. This is
   // a read-only preview; no native confirmation is bypassed.
@@ -160,9 +160,9 @@ try{
   try{assert.equal(untouched.prepare('SELECT COUNT(*) AS n FROM renamed').get().n,0)}finally{untouched.close()}
   console.log('M12 installed-app mapped migration preview, encrypted template restart and no implicit target write passed')
  }
- if(['1.2.0','1.2.1','1.2.2'].includes(currentVersion)){
+ if(['1.2.0','1.2.1','1.2.2','1.2.3'].includes(currentVersion)){
   assert(previousTemplate&&compareTarget)
-  if(['1.2.1','1.2.2'].includes(currentVersion)){assert(previousPreset);assert.deepEqual((await page.evaluate(()=>window.dbex.listComparePresets())).find(p=>p.id===previousPreset.id),previousPreset)}
+  if(['1.2.1','1.2.2','1.2.3'].includes(currentVersion)){assert(previousPreset);assert.deepEqual((await page.evaluate(()=>window.dbex.listComparePresets())).find(p=>p.id===previousPreset.id),previousPreset)}
   const result=await page.evaluate(async ({sourceId,targetId,previousTemplate})=>{
    const templates=await window.dbex.listMigrationTemplates()
    const request={source:{connectionId:sourceId,database:'main',entity:'records'},target:{connectionId:targetId,database:'main',entity:'records'}}

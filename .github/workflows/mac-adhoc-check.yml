@@ -23,7 +23,7 @@ permissions:
 jobs:
   mac-adhoc:
     if: >-
-      github.event_name != 'push' || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2')
+      github.event_name != 'push' || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.3'))
     runs-on: macos-15
     timeout-minutes: 35
     steps:

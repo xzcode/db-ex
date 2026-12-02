@@ -163,7 +163,7 @@ function handler<T extends unknown[]>(fn: (win: BrowserWindow, ...args: T) => Pr
   }
 }
 async function confirm(win: BrowserWindow, message: string, detail: string, action = '确认执行'): Promise<void> {
-  await confirmOperation(win,tr(message),detail,{title:tr('DB EX · 操作确认'),cancel:tr('取消'),accept:tr(action),preview:tr('操作预览'),copy:tr('复制'),expand:tr('展开预览'),truncated:tr('预览内容过长；复制可获取完整内容。')})
+  await confirmOperation(win,tr(message),detail,{title:tr('DB EX · 操作确认'),cancel:tr('取消'),accept:tr(action),preview:tr('操作预览'),copy:tr('复制预览'),expand:tr('展开预览'),truncated:tr('预览内容过长；复制可获取完整内容。')})
 }
 function writes(op: DatabaseOperation, writable: boolean, kind:import('../shared/types').DatabaseKind): boolean {
   if (!op || typeof op !== 'object' || typeof op.action !== 'string') throw new Error('INVALID_OPERATION: 操作参数无效')

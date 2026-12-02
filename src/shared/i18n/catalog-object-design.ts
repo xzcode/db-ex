@@ -4,6 +4,7 @@ const pairs:Record<string,readonly [string,string]>={
  "重命名表":["Rename table", "重新命名資料表"],
  "重命名不会自动修改引用旧表名称的查询或视图。":["Queries and views referencing the old table name are not automatically updated.", "不會自動更新引用舊表名的查詢或檢視。"],
  "操作预览":["Operation preview", "操作預覽"],
+ "复制预览":["Copy preview", "複製預覽"],
  "展开预览":["Expand preview", "展開預覽"],
  "预览内容过长；复制可获取完整内容。":["Preview shortened. Copy to obtain the full content.", "預覽內容過長；複製可取得完整內容。"],
  "更多对象…":["More objects…", "更多物件…"],

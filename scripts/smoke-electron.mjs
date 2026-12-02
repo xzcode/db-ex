@@ -168,8 +168,22 @@ try {
     assert((await modal.locator('pre.code').textContent()).includes('-- preview 399'))
     assert((await modal.locator('pre.code').textContent()).includes('CREATE TABLE confirm_smoke'))
     assert(await modal.locator('pre.code').evaluate(el=>el.scrollHeight>el.clientHeight))
-    await modal.locator('a[href="https://dbex-confirm.invalid/copy"]').click()
-    assert.equal(await application.evaluate(({clipboard})=>clipboard.readText()),sql)
+    // Copy intentionally prevents navigation; Playwright must not await a page load.
+    const copyLink=modal.locator('a[href="https://dbex-confirm.invalid/copy"]')
+    await copyLink.waitFor({state:'visible'})
+    const copyBounds=await copyLink.boundingBox()
+    assert(copyBounds)
+    await modal.mouse.click(copyBounds.x+copyBounds.width/2,copyBounds.y+copyBounds.height/2)
+    const copyDeadline=Date.now()+5000
+    let copied=''
+    do{
+      copied=await application.evaluate(({clipboard})=>clipboard.readText())
+      if(copied===sql)break
+      await new Promise(resolve=>setTimeout(resolve,50))
+    }while(Date.now()<copyDeadline)
+    assert.equal(copied,sql)
+    assert.equal(modal.isClosed(),false)
+
     await modal.locator('a[href="https://dbex-confirm.invalid/cancel"]').click()
     assert.match((await declinedWrite).error||'',/CONFIRMATION_CANCELLED: DBEX_USER_DECLINED/)
     const before=await page.evaluate(id=>window.dbex.execute(id,{action:'mysql.query',sql:"SELECT name FROM sqlite_master WHERE name='confirm_smoke'"}),confirmSession.id)
