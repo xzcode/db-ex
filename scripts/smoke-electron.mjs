@@ -147,13 +147,25 @@ try {
   // Verify the real main-owned confirmation, not only a renderer mock.
   const confirmSession=await page.evaluate(filePath=>window.dbex.connectTemporary({name:'Confirmation smoke',kind:'sqlite',host:'',port:0,filePath,ssh:{enabled:false},tls:{enabled:false}}),sqlitePath)
   try{
+    // All three actions prevent navigation in the main process. Do not use
+    // locator.click(), which waits for a cancelled navigation after Copy.
+    const clickModalAction=async(modal,action)=>{
+      const bounds=await modal.evaluate(action=>{
+        const el=document.querySelector('a[href="https://dbex-confirm.invalid/'+action+'"]')
+        if(!el)throw Error('Confirmation action missing: '+action)
+        const r=el.getBoundingClientRect()
+        if(r.width<=0||r.height<=0)throw Error('Confirmation action not visible: '+action)
+        return {x:r.x+r.width/2,y:r.y+r.height/2}
+      },action)
+      await modal.mouse.click(bounds.x,bounds.y)
+    }
     const invoke=async(fn,arg,accept)=>{
       const child=application.waitForEvent('window',{timeout:15000})
       const result=page.evaluate(fn,arg).then(value=>({value}),error=>({error:String(error)}))
       const modal=await child
       await modal.locator('a[href="https://dbex-confirm.invalid/'+(accept?'accept':'cancel')+'"]').waitFor({timeout:15000})
       assert.equal(await modal.evaluate(()=>typeof window.dbex),'undefined')
-      await modal.locator('a[href="https://dbex-confirm.invalid/'+(accept?'accept':'cancel')+'"]').click()
+      await clickModalAction(modal,accept?'accept':'cancel')
       return await result
     }
     const declined=await invoke(id=>window.dbex.setWriteAccess(id,true),confirmSession.id,false)
@@ -169,11 +181,7 @@ try {
     assert((await modal.locator('pre.code').textContent()).includes('CREATE TABLE confirm_smoke'))
     assert(await modal.locator('pre.code').evaluate(el=>el.scrollHeight>el.clientHeight))
     // Copy intentionally prevents navigation; Playwright must not await a page load.
-    const copyLink=modal.locator('a[href="https://dbex-confirm.invalid/copy"]')
-    await copyLink.waitFor({state:'visible'})
-    const copyBounds=await copyLink.boundingBox()
-    assert(copyBounds)
-    await modal.mouse.click(copyBounds.x+copyBounds.width/2,copyBounds.y+copyBounds.height/2)
+    await clickModalAction(modal,'copy')
     const copyDeadline=Date.now()+5000
     let copied=''
     do{
@@ -184,7 +192,7 @@ try {
     assert.equal(copied,sql)
     assert.equal(modal.isClosed(),false)
 
-    await modal.locator('a[href="https://dbex-confirm.invalid/cancel"]').click()
+    await clickModalAction(modal,'cancel')
     assert.match((await declinedWrite).error||'',/CONFIRMATION_CANCELLED: DBEX_USER_DECLINED/)
     const before=await page.evaluate(id=>window.dbex.execute(id,{action:'mysql.query',sql:"SELECT name FROM sqlite_master WHERE name='confirm_smoke'"}),confirmSession.id)
     assert.equal(before.rows.length,0)
