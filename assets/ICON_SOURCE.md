@@ -1,3 +1,3 @@
 # EX DB icon source
 
-Pinned [EX Brand V2.4](https://github.com/xzcode/ex-brand/tree/d323d9f81769b0c82ec561887cd49130a57c15c4/design/v2.0/rollout/v2.4/icons/ex-db). macOS retains a safe transparent inset; platform sizes and SHA-256 are verified offline.
+Pinned [EX Brand V2.4](https://github.com/xzcode/ex-brand/tree/d323d9f81769b0c82ec561887cd49130a57c15c4/design/v2.0/rollout/v2.4/icons/ex-db). The approved artwork and all legacy platform exports remain byte-for-byte pinned and SHA-256 verified offline. For packaged macOS 26 apps, the build also creates an Icon Composer asset catalog from the full-size approved 1024 PNG (not the inset export), keeping the system enclosure independent of the original artwork. The legacy inset ICNS remains available for the DMG and compatibility fallback. The actual system-resolved app icon must be exported and checked by native macOS CI.

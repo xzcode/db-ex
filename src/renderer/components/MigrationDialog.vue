@@ -127,7 +127,7 @@ async function execute(){
   historyId.value=job.id;history.value=true;invalidate()
  })
 }
-async function exportSql(){await act(async()=>{if(sqlPreview.value)await window.dbex.exportFile('db-ex-structure-sync.sql',sqlPreview.value,'text')})}
+async function exportSql(){await act(async()=>{if(sqlPreview.value)await window.dbex.exportFile('ex-db-structure-sync.sql',sqlPreview.value,'text')})}
 async function removeHistory(){if(!displayedJob.value||displayedJob.value.state==='running')return;await act(async()=>{await window.dbex.removeMigrationHistory(displayedJob.value!.id);await poll()})}
 async function cancel(){if(!active.value)return;try{await window.dbex.cancelMigration(active.value.id)}catch(e){error.value=displayOperationError(e)}}
 let polling=false,timer:ReturnType<typeof setInterval>|undefined,closed=false

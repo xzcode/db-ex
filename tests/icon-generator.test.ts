@@ -23,3 +23,14 @@ test('native application icons match the pinned EX Brand exports',()=>{
  let found=false;for(let at=8;at+8<=icns.length;){const len=icns.readUInt32BE(at+4);assert(len>=8&&at+len<=icns.length);if(icns.toString('ascii',at,at+4)==='ic10'){assert.deepEqual(icns.subarray(at+8,at+len),readFileSync('build/icon-mac.png'));found=true}at+=len}
  assert(found)
 })
+
+test('macOS composition uses approved full-canvas artwork rather than inset legacy PNG',()=>{
+ const composition=JSON.parse(readFileSync('build/DBEX.icon/icon.json','utf8'))
+ assert.deepEqual(readFileSync('build/DBEX.icon/Assets/DBEX.png'),readFileSync('build/icon.png'))
+ assert.equal(composition.groups[0].layers[0]['image-name'],'DBEX.png')
+ assert.equal(composition['supported-platforms'].squares,'shared')
+ assert.equal(composition.groups[0].translucency.enabled,false)
+ const pkg=JSON.parse(readFileSync('package.json','utf8'))
+ assert.equal(pkg.build.mac.icon,'build/DBEX.icon')
+ assert.equal(pkg.build.dmg.icon,'build/icon.icns')
+})

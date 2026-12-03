@@ -129,7 +129,7 @@ export class FileTransferService{
        const handle=await open(staged,'wx',0o600)
        try{
         if(request.format==='csv'){const header=csvLine(columns!,request.delimiter);await handle.writeFile(header);job.bytes+=Buffer.byteLength(header)}
-        if(request.format==='sql'){const header='-- DB EX data-only INSERT export\n';await handle.writeFile(header);job.bytes+=Buffer.byteLength(header)}
+        if(request.format==='sql'){const header='-- EX DB data-only INSERT export\n';await handle.writeFile(header);job.bytes+=Buffer.byteLength(header)}
         for await(const row of rows){
          checkAborted(signal)
          const line=request.format==='csv'?csvLine(columns!.map(c=>Object.hasOwn(row,c)?row[c]:null),request.delimiter):request.format==='sql'?sqlInsertLine(target,entity,columns!,row,config.kind==='sqlite'?'sqlite':'mysql'):JSON.stringify(row)+'\n'

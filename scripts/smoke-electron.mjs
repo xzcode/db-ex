@@ -1,14 +1,14 @@
 import { _electron as electron } from 'playwright'
 import assert from 'node:assert/strict'
-import { access, readdir, mkdtemp, rm, writeFile, readFile } from 'node:fs/promises'
+import { access, readdir, mkdtemp, rm, writeFile, readFile, realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 async function packagedExecutable() {
   const root = resolve('release')
-  const candidates = [join(root, 'linux-unpacked/db-ex'), join(root, 'linux-arm64-unpacked/db-ex'), join(root, 'win-unpacked/DB EX.exe'), join(root, 'win-arm64-unpacked/DB EX.exe')]
-  for (const directory of await readdir(root)) if (directory.startsWith('mac')) candidates.push(join(root, directory, 'DB EX.app/Contents/MacOS/DB EX'))
+  const candidates = [join(root, 'linux-unpacked/ex-db'), join(root, 'linux-arm64-unpacked/ex-db'), join(root, 'win-unpacked/EX DB.exe'), join(root, 'win-arm64-unpacked/EX DB.exe')]
+  for (const directory of await readdir(root)) if (directory.startsWith('mac')) candidates.push(join(root, directory, 'EX DB.app/Contents/MacOS/EX DB'))
   for (const candidate of candidates) { try { await access(candidate); return candidate } catch {} }
-  throw new Error('Packaged DB EX executable was not found')
+  throw new Error('Packaged EX DB executable was not found')
 }
 const packaged = process.env.DB_EX_PACKAGED === '1'
 const userData = await mkdtemp(join(tmpdir(), 'dbex-smoke-'))
@@ -49,7 +49,7 @@ try {
   assert.equal(boundary.ipc, 'function')
   const runtimeArtwork=await application.evaluate(({app,nativeImage})=>{
     const mac=process.platform==='darwin'
-    const path=app.isPackaged?process.resourcesPath+'/icons/'+(mac?'db-ex-mac.png':'db-ex.png'):app.getAppPath()+'/build/'+(mac?'icon-mac.png':'icon.png')
+    const path=app.isPackaged?process.resourcesPath+'/icons/'+(mac?'ex-db-mac.png':'ex-db.png'):app.getAppPath()+'/build/'+(mac?'icon-mac.png':'icon.png')
     const expected=nativeImage.createFromPath(path)
     const dockAvailable=!mac||typeof app.dock?.setIcon==='function'
     return {empty:expected.isEmpty(),size:expected.getSize(),dockAvailable}
@@ -64,7 +64,9 @@ try {
   assert.equal(await page.evaluate(()=>window.dbex.workspaceWindowId),'primary')
   assert.equal(await page.locator('.empty-workspace').textContent(),'')
   assert.equal(await page.locator('.welcome-mark,.welcome-features').count(),0)
-  assert.match(boundary.title, /DB EX/)
+  assert.match(boundary.title, /EX DB/)
+  assert.equal(await application.evaluate(({app})=>app.getName()),'EX DB')
+  assert.equal(await realpath(await application.evaluate(({app})=>app.getPath('userData'))),await realpath(userData))
   assert(Array.isArray(await page.evaluate(() => window.dbex.listConnections())))
   const preferences = await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences())
   assert.equal(preferences.sandbox, true)

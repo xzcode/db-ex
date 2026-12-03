@@ -1,8 +1,8 @@
-# DB EX 技术架构
+# EX DB 技术架构
 
 ## 进程与职责
 
-DB EX 是本地优先的 Electron + Vue 3 + TypeScript 桌面应用。数据库连接、网络隧道、凭据解密和文件访问位于 Electron 主进程；Renderer 没有 Node 权限，只能调用 Preload 暴露的固定 `window.dbex` 方法。
+EX DB 是本地优先的 Electron + Vue 3 + TypeScript 桌面应用。数据库连接、网络隧道、凭据解密和文件访问位于 Electron 主进程；Renderer 没有 Node 权限，只能调用 Preload 暴露的固定 `window.dbex` 方法。
 
 ```mermaid
 flowchart TD

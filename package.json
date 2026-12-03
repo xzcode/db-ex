@@ -1,9 +1,10 @@
 {
-  "name": "db-ex",
-  "version": "1.2.3",
+  "name": "ex-db",
+  "productName": "EX DB",
+  "version": "1.2.4",
   "private": true,
   "type": "module",
-  "description": "DB EX — local-first database explorer for MySQL, MariaDB, MongoDB, Redis, SQLite and ClickHouse",
+  "description": "EX DB — local-first database explorer for MySQL, MariaDB, MongoDB, Redis, SQLite and ClickHouse",
   "main": "dist-electron/main.cjs",
   "scripts": {
     "predev": "npm run icons",
@@ -66,7 +67,7 @@
   },
   "build": {
     "appId": "dev.dbex.desktop",
-    "productName": "DB EX",
+    "productName": "EX DB",
     "files": [
       "dist/**/*",
       "dist-electron/**/*",
@@ -75,11 +76,11 @@
     "extraResources": [
       {
         "from": "build/icon.png",
-        "to": "icons/db-ex.png"
+        "to": "icons/ex-db.png"
       },
       {
         "from": "build/icon-mac.png",
-        "to": "icons/db-ex-mac.png"
+        "to": "icons/ex-db-mac.png"
       }
     ],
     "asar": true,
@@ -94,10 +95,13 @@
       "category": "public.app-category.developer-tools",
       "hardenedRuntime": true,
       "notarize": false,
-      "icon": "build/icon.icns",
+      "icon": "build/DBEX.icon",
       "identity": "-",
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist"
+    },
+    "dmg": {
+      "icon": "build/icon.icns"
     },
     "win": {
       "target": [
@@ -105,7 +109,11 @@
       ],
       "icon": "build/icon.ico"
     },
+    "deb": {
+      "packageName": "db-ex"
+    },
     "linux": {
+      "executableName": "ex-db",
       "target": [
         "AppImage",
         "deb"
@@ -117,7 +125,7 @@
     "directories": {
       "output": "release"
     },
-    "artifactName": "DB-EX-${version}-${os}-${arch}.${ext}",
+    "artifactName": "EX-DB-${version}-${os}-${arch}.${ext}",
     "publish": null,
     "nsis": {
       "oneClick": false,
@@ -127,10 +135,10 @@
   "engines": {
     "node": ">=22.18"
   },
-  "homepage": "https://github.com/xzcode/db-ex",
+  "homepage": "https://github.com/xzcode/ex-db",
   "repository": {
     "type": "git",
-    "url": "https://github.com/xzcode/db-ex.git"
+    "url": "https://github.com/xzcode/ex-db.git"
   },
   "author": "xzcode"
 }

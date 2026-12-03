@@ -63,7 +63,7 @@ jobs:
         run: bash scripts/verify-mac-package.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: db-ex-release-${{ runner.os }}-${{ runner.arch }}
+          name: ex-db-release-${{ runner.os }}-${{ runner.arch }}
           path: |
             release/*.dmg
             release/*.zip

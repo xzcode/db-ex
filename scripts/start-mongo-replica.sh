@@ -64,6 +64,6 @@ while (Date.now() < deadline) {
   sleep(500);
 }
 if (!ready) throw new Error('Replica fixture did not reach one primary and two secondaries within 45 seconds');
-print('DB EX MongoDB replica fixture ready: dbex-rs, ports 27018/27019/27020');
+print('EX DB MongoDB replica fixture ready: dbex-rs, ports 27018/27019/27020');
 DBEX_INIT
 DBEX_REPLICA_SETUP

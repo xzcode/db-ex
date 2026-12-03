@@ -64,6 +64,24 @@ export function useQueryRecovery(scope:()=>Scope|undefined,text:()=>string,apply
    catch{report(s,'保存恢复草稿失败')}
   })
  }
+ // Explicit discard/save must drain queued writes before removing the draft.
+ // Otherwise unmount can recreate the just-discarded recovery entry.
+ async function discard():Promise<boolean>{
+  const s=current
+  if(!s)return true
+  const previousBaseline=s.baseline
+  s.revision++;s.baseline=s.latest;s.existing=null;available.value=null
+  let removed=false
+  s.writes=s.writes.then(async()=>{
+   await s.loaded
+   try{await window.dbex.deleteRecovery({...s.scope,text:''});s.revision++;s.baseline=s.latest;s.existing=null;s.blocked=false;removed=true;if(current===s)available.value=null;report(s,'')}
+   catch{s.baseline=previousBaseline;report(s,'保存恢复草稿失败')}
+  })
+  await s.writes
+  return removed
+ }
+ // Rebase the old scope before a newly saved query switches to its durable ID.
+ function rebase(){if(current){current.revision++;current.baseline=current.latest=text()}}
  function dismiss(){clear(true)}
  watch(text,value=>{if(current?.key===key.value)current.latest=value},{flush:'sync'})
  watch([key,()=>preferences.value.recoverySeconds],()=>{
@@ -73,5 +91,5 @@ export function useQueryRecovery(scope:()=>Scope|undefined,text:()=>string,apply
   if(preferences.value.recoverySeconds)timer=setInterval(()=>saveSnapshot(),preferences.value.recoverySeconds*1000)
  },{immediate:true,flush:'post'})
  onBeforeUnmount(()=>{if(timer)clearInterval(timer);saveSnapshot();disposed=true})
- return {available,error,restore,dismiss,clear}
+ return {available,error,restore,dismiss,clear,discard,rebase}
 }

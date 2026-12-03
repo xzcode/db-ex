@@ -168,7 +168,7 @@ v1.1.0 upgrades), M12 7/7, integrated/native 4/4, macOS ad-hoc 1/1,
 and M13 server comparison/synchronization 6/6. The M13 SQLite job
 completed the 100,001-record-per-side comparison but failed during
 immediate restart after a failed null-key comparison. See
-[failed job](https://github.com/xzcode/db-ex/actions/runs/46364555586/job/141667103967).
+[failed job](https://github.com/xzcode/ex-db/actions/runs/46364555586/job/141667103967).
 The failure was an observable state race: the job reported a terminal
 state before its SQLite workers had closed and the owner became idle.
 The service now publishes the outcome only after endpoint and scratch
