@@ -15,6 +15,8 @@
   --accent-bg: #294579;
   --accent-button: #3868c9;
   --selected: #273b5c;
+  --tab-active-bg: #344c70;
+  --tab-active-fg: #f5f8ff;
   --danger: #ff9a9a;
   --danger-bg: #38252b;
   --warning: #f5c36b;
@@ -35,6 +37,8 @@
   --accent-bg: #dbe8ff;
   --accent-button: #2f63c4;
   --selected: #e2ecff;
+  --tab-active-bg: #cbdcf5;
+  --tab-active-fg: #172d50;
   --danger: #b73543;
   --danger-bg: #fff1f1;
   --warning: #8b5a11;
@@ -126,8 +130,9 @@ code, pre, kbd { font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', mon
 .tabbar { display: flex; height: 40px; flex: none; background: var(--panel); border-bottom: 1px solid var(--border); overflow-x: auto; }
 .tab { display: inline-flex; align-items: center; gap: 8px; background: none; border: none; border-radius: 0; padding: 0 15px; min-height: 39px; white-space: nowrap; font-size: 12px; color: var(--muted); }
 .session-tab { display: flex; align-items: center; border-right: 1px solid var(--border); border-top: 2px solid transparent; }
-.session-tab.active, .tab.active { background: var(--bg); border-top-color: var(--accent); }
-.session-tab.active .tab { color: var(--text); }
+.session-tab.active, .tab.active { background: var(--tab-active-bg); color: var(--tab-active-fg); border-top-color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); }
+.session-tab.active .tab { color: var(--tab-active-fg); font-weight: 600; }
+.session-tab:not(.active) .database-brand-icon { opacity: .72; }
 .tab-close { background: none; border: none; color: var(--muted); width: 26px; height: 30px; margin-right: 4px; }
 .tab-close:hover { color: var(--text); background: var(--panel-raised); }
 .tab-filler { flex: 1; }
@@ -358,8 +363,8 @@ html[dir=rtl] .tree-chevron:not(.expanded) { transform: rotate(180deg); }
 .group-name { flex: 1; font-weight: 600; }
 .group-count { color: var(--muted); font-size: 10px; }
 .ungroup-drop { padding: 10px; margin: 6px 2px; border: 1px dashed var(--accent); text-align: center; font-size: 12px; color: var(--muted); }
-.session-tab.has-color { border-top-color: var(--connection-color); background: color-mix(in srgb, var(--connection-color) 12%, var(--panel)); }
-.session-tab.has-color.active { background: color-mix(in srgb, var(--connection-color) 23%, var(--panel)); }
+.session-tab.has-color { border-top-color: var(--connection-color); background: color-mix(in srgb, var(--connection-color) 8%, var(--tabs-bg)); }
+.session-tab.has-color.active { background: var(--tab-active-bg); }
 .connection-context-menu { position: fixed; z-index: 30; width: 264px; max-width: calc(100vw - 8px); max-height: calc(100dvh - 12px); overflow-y: auto; padding: 5px; border: 1px solid var(--border); border-radius: 5px; background: var(--panel); box-shadow: var(--shadow); color: var(--text); }
 .context-title { padding: 7px 9px; display: flex; flex-direction: column; gap: 4px; border-bottom: 1px solid var(--border-soft); overflow: hidden; }
 .context-title strong, .context-title small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -606,8 +611,14 @@ html[dir=rtl] .tree-chevron:not(.expanded) { transform: rotate(180deg); }
 .object-tab {max-width:260px}
 .object-tab-main {display:flex;align-items:center;gap:6px;background:none;border:0;color:inherit;border-radius:0;min-width:0;padding:0 9px;height:100%;font-size:12px;text-align:start}
 .object-tab .tab-close {width:24px;height:27px;margin-inline-end:3px;flex:none}
-.object-tab.active,.object-list-tab.active {background:var(--panel);color:var(--text);border-top-color:var(--accent)}
+.object-tab.active,.object-list-tab.active {background:var(--tab-active-bg);color:var(--tab-active-fg);border-top-color:var(--accent);box-shadow:inset 0 -3px 0 var(--accent)}
+.object-tab.active .object-tab-main {font-weight:600}
 .object-tab.has-color {border-top-color:var(--connection-color,var(--accent))}
+.object-tab:not(.active) .catalog-object-icon {opacity:.72}
+.session-tab.active .tab-close,.object-tab.active .tab-close {color:var(--tab-active-fg)}
+.session-tab:not(.active):hover,.object-tab:not(.active):hover,.object-list-tab:not(.active):hover {background:var(--panel-raised)}
+/* Focus rings stay inside the scrollable tab rows and do not replace selection. */
+.session-tab .tab:focus-visible,.object-tab-main:focus-visible,.object-list-tab:focus-visible {outline-offset:-3px}
 .object-tab .catalog-object-icon {color:var(--accent);font-size:15px;flex:none}
 .object-dirty {color:var(--warning)}
 
@@ -651,6 +662,7 @@ html[dir=rtl] .tree-chevron:not(.expanded) { transform: rotate(180deg); }
  --bg:#292b2f;--panel:#303237;--panel-raised:#3a3d43;--input:#24262a;
  --border:#50535a;--border-soft:#41444a;--text:#e2e3e6;--muted:#b1b4bc;
  --accent:#93b8ff;--accent-bg:#43536d;--accent-button:#4269ab;--selected:#3b4c68;
+ --tab-active-bg:#495975;--tab-active-fg:#ffffff;
  --danger:#ffa2a2;--danger-bg:#4b3034;--warning:#e8c58a;--success:#9bd8b6;--shadow:0 18px 70px #0008;
  --sidebar-bg:#2d3034;--chrome-bg:#3b3e44;--tabs-bg:#35383e;--toolbar-bg:#33353a;
  --header-bg:#3d4046;--inspector-bg:#27292e;--menu-bg:#3a3d43;--editor-bg:#24262b;
@@ -660,6 +672,7 @@ html[dir=rtl] .tree-chevron:not(.expanded) { transform: rotate(180deg); }
  --bg:#000000;--panel:#090a0c;--panel-raised:#17191d;--input:#08090b;
  --border:#33373e;--border-soft:#25282e;--text:#e8e9eb;--muted:#9fa5af;
  --accent:#8fb9ff;--accent-bg:#162c4d;--accent-button:#315da8;--selected:#172943;
+ --tab-active-bg:#263b59;--tab-active-fg:#f5f8ff;
  --danger:#ff9fa8;--danger-bg:#311b22;--warning:#edc27a;--success:#8ad8ae;--shadow:0 18px 70px #000b;
  --sidebar-bg:#101216;--chrome-bg:#171a1f;--tabs-bg:#12151a;--toolbar-bg:#0e1013;
  --header-bg:#191c22;--inspector-bg:#0d0f12;--menu-bg:#1a1d23;--editor-bg:#050607;
@@ -669,6 +682,7 @@ html[dir=rtl] .tree-chevron:not(.expanded) { transform: rotate(180deg); }
  --bg:#efeee9;--panel:#f6f5f0;--panel-raised:#e7e5df;--input:#faf9f5;
  --border:#cbc8bf;--border-soft:#dedbd2;--text:#353b40;--muted:#656d74;
  --accent:#315d9c;--accent-bg:#d9e4f2;--accent-button:#38629c;--selected:#dce6f3;
+ --tab-active-bg:#cbd9ed;--tab-active-fg:#20334f;
  --danger:#a93240;--danger-bg:#f4e2e2;--warning:#805917;--success:#2d7258;--shadow:0 18px 70px #413b322e;
  --sidebar-bg:#e9e7e1;--chrome-bg:#e0ded7;--tabs-bg:#e6e4dd;--toolbar-bg:#eeece6;
  --header-bg:#e5e3dc;--inspector-bg:#eeece7;--menu-bg:#f5f3ee;--editor-bg:#f6f4ef;

@@ -1,6 +1,7 @@
 # EX DB v1.2.4 — Brand rename, query document workflow and macOS icon
 
 - The repository is now xzcode/ex-db and the product is EX DB. New installers use EX-DB names. Legacy app identity, profile directory, encryption and interchange format markers remain unchanged; earlier releases keep their original filenames.
+- Active connection and object tabs use a distinct theme-aware surface, a separate 3-pixel accent indicator and stronger text. Connection color markers remain independent of selection.
 - The query name appears in its tab, not in a permanent editor input row.
   First Save and Save As prompt for a name; subsequent Save updates the
   existing query. Page size moves into the execution toolbar.

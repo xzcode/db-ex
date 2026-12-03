@@ -3071,3 +3071,69 @@ test('query document UX: discard leaves the saved query unchanged',async({page})
  await expect(editor.locator('.view-lines')).toContainText('505')
  await expect(editor.locator('.recovery-banner')).toHaveCount(0)
 })
+
+test('workspace tab selection stays distinct across five themes and connection colors',async({page})=>{
+ await page.evaluate(()=>{(window as any).__dbexCatalogFixture=true})
+ const setColor=async(name:string,color:string)=>{
+  await page.locator('.connection-item').filter({hasText:name}).click({button:'right'})
+  await page.locator('.context-color-trigger').click()
+  await page.locator('.connection-color-submenu').getByLabel('自定义颜色').fill(color)
+  await page.locator('.connection-color-submenu').getByRole('button',{name:'应用',exact:true}).click()
+ }
+ await setColor('MySQL Local','#e05252')
+ await setColor('Mongo Local','#41b68a')
+ await connect(page,'MySQL Local')
+ await connect(page,'Mongo Local')
+ await page.locator('.resource-list[data-active-session="true"] .resource-node[data-object-kind="database"]').first().click()
+ await page.locator('.resource-list[data-active-session="true"] [data-object-category="collections"]').click()
+ const catalog=page.locator('.object-list-panel:visible')
+ await catalog.locator('tbody tr').filter({hasText:'users'}).dblclick()
+ await expect(page.locator('.workbench:visible .workbench-header h2')).toHaveText('users')
+ const tabs=page.locator('.object-tabbar:visible')
+ await tabs.getByRole('button',{name:'对象',exact:true}).click()
+ await catalog.locator('tbody tr').filter({hasText:'audit'}).dblclick()
+ await expect(page.locator('.workbench:visible .workbench-header h2')).toHaveText('audit')
+ const root=page.locator('html'),settings=page.locator('.topbar').getByRole('button',{name:'偏好设置',exact:true}),prefs=page.getByRole('dialog',{name:'偏好设置'})
+ const checkState=async()=>{
+  const states=await page.evaluate(()=>{
+   function appearance(el:Element){
+    const css=getComputedStyle(el),button=el.matches('button')?el:el.querySelector('button')!
+    const text=getComputedStyle(button)
+    return {bg:css.backgroundColor,marker:css.borderTopColor,shadow:css.boxShadow,weight:text.fontWeight,color:text.color,pressed:button.getAttribute('aria-pressed')}
+   }
+   const session=document.querySelector('.session-tab.active')!,inactiveSession=document.querySelector('.session-tab:not(.active)')!
+   const row=[...document.querySelectorAll('.object-tabbar')].find(el=>el.getClientRects().length)!
+   const active=row.querySelector('.object-tab.active,.object-list-tab.active')!,inactive=row.querySelector('.object-tab:not(.active)')!
+   return {session:appearance(session),inactiveSession:appearance(inactiveSession),object:appearance(active),inactive:appearance(inactive)}
+  })
+  for(const [active,inactive] of [[states.session,states.inactiveSession],[states.object,states.inactive]]){
+   expect(active.bg).not.toBe(inactive.bg)
+   expect(active.color).not.toBe(inactive.color)
+   expect(active.weight).toBe('600')
+   expect(active.shadow).toContain('-3px')
+   expect(inactive.shadow).toBe('none')
+   expect(active.pressed).toBe('true')
+   expect(inactive.pressed).toBe('false')
+  }
+  expect(states.session.marker).toBe('rgb(65, 182, 138)')
+  expect(states.inactiveSession.marker).toBe('rgb(224, 82, 82)')
+ }
+ for(const theme of ['dark','gray','black','light','soft-light']){
+  await settings.click()
+  await prefs.locator('[data-preference="theme"]').selectOption(theme)
+  await prefs.locator('[data-action="save-preferences"]').click()
+  await expect(root).toHaveAttribute('data-theme',theme)
+  await expect(tabs.locator('.object-tab.active')).toContainText('audit')
+  await checkState()
+ }
+ await tabs.locator('.object-tab-main').filter({hasText:'users@app'}).click()
+ await expect(tabs.locator('.object-tab.active')).toContainText('users')
+ await checkState()
+ await tabs.getByRole('button',{name:'对象',exact:true}).click()
+ await expect(tabs.locator('.object-tab')).toHaveCount(2)
+ await checkState()
+ await page.locator('.session-tab').filter({hasText:'MySQL Local'}).locator('.tab').click()
+ await expect(page.locator('.session-tab.active .tab')).toHaveAttribute('aria-pressed','true')
+ await expect(page.locator('.session-tab.active')).toContainText('MySQL Local')
+ await expect(page.locator('.session-tab').filter({hasText:'Mongo Local'}).locator('.tab')).toHaveAttribute('aria-pressed','false')
+})
