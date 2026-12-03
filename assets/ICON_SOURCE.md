@@ -1,6 +1,3 @@
-# EX DB 图标来源
+# EX DB icon source
 
-统一品牌资源： [xzcode/ex-brand@7086bb1](https://github.com/xzcode/ex-brand/tree/7086bb1e6c74a72b023703cd52630376118e7777/approved/v1.0/icons/db-ex)。
-本仓库 vendor 固定版本素材，构建时离线 SHA-256 校验，不再使用旧版图标重绘脚本。历史原稿保留在 Git 历史。产品图形未重绘。macOS 沿用此前 Tahoe 图标 824/1024 留边处理，使用同一图像透明留边而非额外底板；实际系统显示仍需真机复验。
-
-\`assets/ex-brand/source.json\` 记录来源和每个文件的校验值。
+Pinned [EX Brand V2.4](https://github.com/xzcode/ex-brand/tree/d323d9f81769b0c82ec561887cd49130a57c15c4/design/v2.0/rollout/v2.4/icons/ex-db). The approved artwork and all legacy platform exports remain byte-for-byte pinned and SHA-256 verified offline. For packaged macOS 26 apps, the build also creates an Icon Composer asset catalog from the full-size approved 1024 PNG (not the inset export), keeping the system enclosure independent of the original artwork. The legacy inset ICNS remains available for the DMG and compatibility fallback. The actual system-resolved app icon must be exported and checked by native macOS CI.

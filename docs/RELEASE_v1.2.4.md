@@ -13,6 +13,7 @@
 - The behavior applies to the saved-query editor across SQL and MongoDB
   engines and explicit query-tab/database/connection close. Native whole
   application quit is unchanged; recovery remains available for abnormal exits.
+- Include the latest approved EX Brand V2.4 application artwork, pinned to the brand repository revision d323d9f.
 - Package the locked EX artwork using the full-canvas Icon Composer asset
   catalog on macOS; avoid the runtime Dock PNG override in packaged apps.
   Keep the original artwork, Windows/Linux assets and ICNS fallback.

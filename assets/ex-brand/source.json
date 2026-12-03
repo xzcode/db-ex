@@ -1,36 +1,38 @@
 {
-  "brand_version": "1.0",
-  "revision": "v1.0.0-rollout.1",
+  "brand_version": "2.0",
+  "revision": "2.4",
   "repository": "xzcode/ex-brand",
-  "commit": "7086bb1e6c74a72b023703cd52630376118e7777",
+  "commit": "d323d9f81769b0c82ec561887cd49130a57c15c4",
   "product": "db-ex",
-  "native_sha256": "dde578082cee32f92671dd5306a098bb3f3fa92ccd46455eb9328eec972de5cd",
-  "quality": "approved source-derived raster exports; not native HD",
+  "native_sha256": "72b82a7b39e78bda190ed3e598585b3a134b73984d89f23586ce89b7691070ec",
+  "quality": "Verified approved raster source, transparent platform exports; larger sizes interpolated.",
+  "current_asset_id": "ex-db",
+  "source_sha256": "433d89ec2c230e1226c30c5f58e1f37b4bd5cc0f3bf22e2be3ba84e885096e8d",
   "files": {
     "assets/ex-brand/icon.png": {
-      "sha256": "dde578082cee32f92671dd5306a098bb3f3fa92ccd46455eb9328eec972de5cd",
-      "source": "icons/db-ex/native.png"
+      "sha256": "72b82a7b39e78bda190ed3e598585b3a134b73984d89f23586ce89b7691070ec",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-db/native.png"
     },
     "assets/ex-brand/exports/1024.png": {
-      "sha256": "d034de48a61fdc6a15fa56f3091ca8647891e326ded675ff49360c6a6710c7b0",
-      "source": "icons/db-ex/1024.png"
+      "sha256": "60027efc1efc06268222075637be267a7828ebe200d1e349a2b46054b7c6ec8e",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-db/1024.png"
     },
     "assets/ex-brand/exports/64.png": {
-      "sha256": "6929fcd23e412ba56930c6981c8975cdae6ac7d24637dd1038ba1ee7226980f1",
-      "source": "icons/db-ex/64.png"
+      "sha256": "e1cf3ee480c8e657638630501515137b2242d97fe8427af2756027b8de89b6c8",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-db/64.png"
     },
     "assets/ex-brand/exports/icon.ico": {
-      "sha256": "e886bf9504ac596fdae84fb1b83c822b6677a2a7b4a4bf048345ca3536cbfd29",
-      "source": "icons/db-ex/icon.ico"
-    },
-    "assets/ex-brand/exports/mac.png": {
-      "sha256": "152103acf4c22daa6970807a396cf261dd3a4b826da6c56a8340682ade88bac6",
-      "source": "derived macOS inset (824/1024) from locked native artwork"
+      "sha256": "056faadc1ca438e79ab42bcaf3e224dfc3f3e549f98cee21c40a8c75e973c233",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-db/icon.ico"
     },
     "assets/ex-brand/exports/mac.icns": {
-      "sha256": "ffc432f5ed5978cdb886f3b53138ba248ee3c08b3b16cc822f52ebfa607db4a1",
-      "source": "derived macOS inset from locked native artwork"
+      "sha256": "7bf632e384b68d8da98ecb80842e17b432341cf111530e81fd234f0531aa7586",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-db/mac/icon.icns"
+    },
+    "assets/ex-brand/exports/mac.png": {
+      "sha256": "80d1199ca51f0e1a87730e5f2175af53905b1251b6ba655de1c730eb795b3728",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-db/mac/1024.png"
     }
   },
-  "notes": "All product logos use the same locked artwork. Existing system status/notification glyphs are not product logos. macOS only: preserve existing 824/1024 safe inset; platform display verification pending."
+  "notes": "Existing status/tray glyphs and application identifiers are unchanged. Mobile builds and native shell appearance still require platform verification."
 }

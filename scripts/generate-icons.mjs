@@ -1,26 +1,26 @@
-// EX Brand V1.0: reproduce the approved packaging inputs without redrawing.
+// EX Brand V2.4: reproduce the approved packaging inputs without redrawing.
 import {mkdir,readFile,writeFile} from 'node:fs/promises'
 import {createHash} from 'node:crypto'
 const paths = {
   "icon.png": {
     "name": "1024.png",
-    "sha256": "d034de48a61fdc6a15fa56f3091ca8647891e326ded675ff49360c6a6710c7b0"
+    "sha256": "60027efc1efc06268222075637be267a7828ebe200d1e349a2b46054b7c6ec8e"
   },
   "icon-brand.png": {
     "name": "64.png",
-    "sha256": "6929fcd23e412ba56930c6981c8975cdae6ac7d24637dd1038ba1ee7226980f1"
+    "sha256": "e1cf3ee480c8e657638630501515137b2242d97fe8427af2756027b8de89b6c8"
   },
   "icon.ico": {
     "name": "icon.ico",
-    "sha256": "e886bf9504ac596fdae84fb1b83c822b6677a2a7b4a4bf048345ca3536cbfd29"
+    "sha256": "056faadc1ca438e79ab42bcaf3e224dfc3f3e549f98cee21c40a8c75e973c233"
   },
   "icon.icns": {
     "name": "mac.icns",
-    "sha256": "ffc432f5ed5978cdb886f3b53138ba248ee3c08b3b16cc822f52ebfa607db4a1"
+    "sha256": "7bf632e384b68d8da98ecb80842e17b432341cf111530e81fd234f0531aa7586"
   },
   "icon-mac.png": {
     "name": "mac.png",
-    "sha256": "152103acf4c22daa6970807a396cf261dd3a4b826da6c56a8340682ade88bac6"
+    "sha256": "80d1199ca51f0e1a87730e5f2175af53905b1251b6ba655de1c730eb795b3728"
   }
 }
 await mkdir('build',{recursive:true})
@@ -40,4 +40,4 @@ const composition={
  'supported-platforms':{squares:'shared'}
 }
 await writeFile(iconPackage+'/icon.json',JSON.stringify(composition,null,2)+'\n')
-console.log('Verified EX Brand V1.0 EX DB application icons and generated native macOS composition')
+console.log('Verified EX Brand V2.4 EX DB application icons and generated native macOS composition')
