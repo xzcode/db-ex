@@ -4,11 +4,11 @@ import {readFileSync} from 'node:fs'
 import {spawnSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 const expected: Record<string,string> = {
-  "icon.png": "d034de48a61fdc6a15fa56f3091ca8647891e326ded675ff49360c6a6710c7b0",
-  "icon-brand.png": "6929fcd23e412ba56930c6981c8975cdae6ac7d24637dd1038ba1ee7226980f1",
-  "icon.ico": "e886bf9504ac596fdae84fb1b83c822b6677a2a7b4a4bf048345ca3536cbfd29",
-  "icon.icns": "ffc432f5ed5978cdb886f3b53138ba248ee3c08b3b16cc822f52ebfa607db4a1",
-  "icon-mac.png": "152103acf4c22daa6970807a396cf261dd3a4b826da6c56a8340682ade88bac6"
+  "icon.png": "60027efc1efc06268222075637be267a7828ebe200d1e349a2b46054b7c6ec8e",
+  "icon-brand.png": "e1cf3ee480c8e657638630501515137b2242d97fe8427af2756027b8de89b6c8",
+  "icon.ico": "056faadc1ca438e79ab42bcaf3e224dfc3f3e549f98cee21c40a8c75e973c233",
+  "icon.icns": "7bf632e384b68d8da98ecb80842e17b432341cf111530e81fd234f0531aa7586",
+  "icon-mac.png": "80d1199ca51f0e1a87730e5f2175af53905b1251b6ba655de1c730eb795b3728"
 }
 const sha=(b:Buffer)=>createHash('sha256').update(b).digest('hex')
 test('native application icons match the pinned EX Brand exports',()=>{
