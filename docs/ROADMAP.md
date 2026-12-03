@@ -476,3 +476,13 @@ The detailed runs, local evidence and boundaries are in
 
 
 Brand migration: EX DB (formerly DB EX), repository xzcode/ex-db. Historical releases retain their published asset names; internal compatibility identifiers are unchanged.
+
+
+### v1.2.4 brand-rename acceptance exception
+
+For this development-stage rename only, previous-version installer upgrade
+checks are not a release requirement. Require 44 successful jobs across the
+seven existing workflows (including all 12 M11 database compatibility jobs,
+three-platform package builds and desktop launches, and actual macOS icon
+evidence). Keep the upgrade fixture and later-release scheduling intact.
+Historical 47-job results above are unchanged.

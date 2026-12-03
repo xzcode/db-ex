@@ -1,6 +1,6 @@
 import { _electron as electron } from 'playwright'
 import assert from 'node:assert/strict'
-import { access, readdir, mkdtemp, rm, writeFile, readFile } from 'node:fs/promises'
+import { access, readdir, mkdtemp, rm, writeFile, readFile, realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 async function packagedExecutable() {
@@ -66,7 +66,7 @@ try {
   assert.equal(await page.locator('.welcome-mark,.welcome-features').count(),0)
   assert.match(boundary.title, /EX DB/)
   assert.equal(await application.evaluate(({app})=>app.getName()),'EX DB')
-  assert.equal(await application.evaluate(({app})=>app.getPath('userData')),userData)
+  assert.equal(await realpath(await application.evaluate(({app})=>app.getPath('userData'))),await realpath(userData))
   assert(Array.isArray(await page.evaluate(() => window.dbex.listConnections())))
   const preferences = await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences())
   assert.equal(preferences.sandbox, true)

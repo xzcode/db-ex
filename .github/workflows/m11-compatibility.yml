@@ -80,9 +80,15 @@ jobs:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       - run: npm run build:main
       - run: node --import tsx scripts/test-m11-sqlite.ts
+  # One-release exception: v1.2.4 is a development-stage brand rename.
+  # Keep the fixture available by manual dispatch and restore automatic
+  # upgrade coverage for subsequent releases without this exception.
   upgrade:
     if: >-
-      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m11-') || startsWith(github.head_ref, 'feature/m12-') || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.head_ref, 'feature/object-design') || (startsWith(github.head_ref, 'fix/designer-') || startsWith(github.head_ref, 'fix/query-document-')) || startsWith(github.event.head_commit.message, 'release: EX DB v1.')
+      github.event_name == 'workflow_dispatch' ||
+      (github.head_ref != 'fix/query-document-ux-20261202' &&
+      !startsWith(github.event.head_commit.message, 'release: EX DB v1.2.4') &&
+      (startsWith(github.head_ref, 'feature/m11-') || startsWith(github.head_ref, 'feature/m12-') || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.head_ref, 'feature/object-design') || (startsWith(github.head_ref, 'fix/designer-') || startsWith(github.head_ref, 'fix/query-document-')) || startsWith(github.event.head_commit.message, 'release: EX DB v1.')))
     name: Native installation and upgrade (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30

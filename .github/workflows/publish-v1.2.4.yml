@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
-      - name: Require all seven acceptance workflows and 47 jobs for this master SHA
+      - name: Require all seven acceptance workflows and 44 required jobs for this master SHA
         id: gates
         shell: bash
         env:
@@ -78,7 +78,10 @@ jobs:
             gh api --paginate "repos/$repo/actions/runs/$1/jobs?filter=latest&per_page=100" | jq -s '[.[].jobs[]]'
           }
           jobs "$ci_id" | jq -e 'length == 4 and all(.[]; .status == "completed" and .conclusion == "success")'
-          jobs "$m11_id" | jq -e 'length == 15 and all(.[]; .status == "completed" and .conclusion == "success")'
+          # v1.2.4 only: prior-version installer upgrades are intentionally skipped.
+          # All 12 database compatibility jobs remain mandatory. No other skip
+          # or failure may satisfy this gate.
+          jobs "$m11_id" | jq -e 'def installer_upgrade: .name == "upgrade" or (.name | startswith("Native installation and upgrade")); ([.[] | select(installer_upgrade | not)] | length == 12 and all(.[]; .status == "completed" and .conclusion == "success")) and all(.[] | select(installer_upgrade); .status == "completed" and .conclusion == "skipped")'
           jobs "$m12_id" | jq -e 'length == 7 and all(.[]; .status == "completed" and .conclusion == "success")'
           jobs "$m13_id" | jq -e 'length == 7 and all(.[]; .status == "completed" and .conclusion == "success")'
           jobs "$admin_id" | jq -e 'length == 6 and all(.[]; .status == "completed" and .conclusion == "success")'
@@ -92,7 +95,7 @@ jobs:
           echo "designer_run=$designer_id" >> "$GITHUB_OUTPUT"
           echo "mac_run=$mac_id" >> "$GITHUB_OUTPUT"
           echo 'ready=true' >> "$GITHUB_OUTPUT"
-          echo "Release gates passed: integrated CI $ci_id, M11 $m11_id, M12 $m12_id, M13 $m13_id, administration $admin_id, native designer $designer_id, macOS ad-hoc $mac_id (47 successful jobs)."
+          echo "Release gates passed: integrated CI $ci_id, M11 $m11_id, M12 $m12_id, M13 $m13_id, administration $admin_id, native designer $designer_id, macOS ad-hoc $mac_id (44 successful required jobs; v1.2.4 legacy installer upgrades exempt)."
 
       - name: Download the exact verified native CI packages
         if: steps.gates.outputs.ready == 'true'

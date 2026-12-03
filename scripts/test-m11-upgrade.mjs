@@ -1,7 +1,7 @@
 import {_electron as electron} from 'playwright'
 import {DatabaseSync} from 'node:sqlite'
 import assert from 'node:assert/strict'
-import {mkdtemp,rm,readFile,readdir,stat,access} from 'node:fs/promises'
+import {mkdtemp,rm,readFile,readdir,stat,access,realpath} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join,resolve,basename} from 'node:path'
 import {createReadStream} from 'node:fs'
@@ -122,7 +122,7 @@ try{
  page=await launch(newExe)
  assert.equal(await app.evaluate(({app})=>app.getVersion()),currentVersion)
  assert.equal(await app.evaluate(({app})=>app.getName()),productFor(currentVersion))
- assert.equal(await app.evaluate(({app})=>app.getPath('userData')),profile)
+ assert.equal(await realpath(await app.evaluate(({app})=>app.getPath('userData'))),await realpath(profile))
  await page.waitForFunction(()=>document.documentElement.lang==='en'&&document.documentElement.dataset.theme==='light')
  const actual=await page.evaluate(async state=>{
   const connections=await window.dbex.listConnections(),sql=connections.find(c=>c.id===state.sqlId)

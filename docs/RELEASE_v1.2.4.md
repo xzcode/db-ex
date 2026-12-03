@@ -19,6 +19,10 @@
   AppKit-resolved icon on macOS 26. Visual confirmation on the user's Finder
   and Dock remains the final platform appearance check.
 
-Release requires all seven workflows (47 jobs) on the final master SHA,
-including upgrades from the published v1.2.3 and all verified native packages.
+Release requires all seven workflows (44 required jobs) on the final master SHA,
+including all database compatibility checks, native package builds, actual
+application launch checks and macOS icon evidence. The v1.2.4 brand rename
+alone is exempt from the three previous-version installer upgrade jobs;
+the upgrade fixture remains available for manual and later-release validation.
+No upgrade guarantee is made for this renamed release.
 macOS is ad-hoc signed and not notarized; Windows is not commercially signed.

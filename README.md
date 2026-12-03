@@ -6,9 +6,9 @@ Formerly DB EX; the repository and product name changed, while existing profiles
 
 本地优先的桌面数据库工具，统一管理 **MySQL、MariaDB、MongoDB、Redis、SQLite、ClickHouse**。基于 Electron、Vue 3、TypeScript 与 Monaco，不依赖账号、云端服务或遥测。
 
-已发布版本及最新下载以 [Releases](https://github.com/xzcode/ex-db/releases) 为准。当前代码版本为 **1.2.4**（EX DB 品牌更名），完善查询文档的保存与关闭流程及 macOS 原生图标适配；升级基线为已发布的 [v1.2.3](https://github.com/xzcode/ex-db/releases/tag/v1.2.3)。
+已发布版本及最新下载以 [Releases](https://github.com/xzcode/ex-db/releases) 为准。当前代码版本为 **1.2.4**（EX DB 品牌更名），完善查询文档的保存与关闭流程及 macOS 原生图标适配。本次更名处于开发阶段，不要求旧版本安装升级兼容验收。
 
-v1.2.4 发行要求完整同提交验证及三平台 v1.2.3 → v1.2.4 升级验收。范围与门槛见 [v1.2.4 发行说明](docs/RELEASE_v1.2.4.md)、[对象设计器说明](docs/OBJECT_DESIGN.md) 和 [路线图](docs/ROADMAP.md)。macOS ARM64 使用 ad-hoc 签名、未经公证；Windows x64 未商业代码签名。
+v1.2.4 发行要求同提交的七组工作流、44 项必需检查，包括三平台新版构建和实际启动；仅本次品牌更名豁免旧版安装升级测试，后续版本的升级测试机制保留。范围与门槛见 [v1.2.4 发行说明](docs/RELEASE_v1.2.4.md)、[对象设计器说明](docs/OBJECT_DESIGN.md) 和 [路线图](docs/ROADMAP.md)。macOS ARM64 使用 ad-hoc 签名、未经公证；Windows x64 未商业代码签名。
 
 ## 从 DB EX 升级
 
