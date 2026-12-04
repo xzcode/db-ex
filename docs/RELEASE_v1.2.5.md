@@ -1,7 +1,5 @@
 # EX DB v1.2.5 — Connection workspace and MongoDB data transfer
 
-Development candidate, not a published release.
-
 - Root connection context menu: New Connection, Close All Connections,
   Manage Connections, New Group and Refresh. The manager is a searchable
   table with existing connection, edit, group, import/export and delete
@@ -21,8 +19,8 @@ Development candidate, not a published release.
   For new collections, recognized validators and index options can be copied.
   Native BSON uses bounded batches and supports documents up to the server's
   16 MiB document limit. No implicit deletion or bypass of validation.
-- Replica-set and mongos topology handling is implemented but each topology
-  needs actual fixture acceptance. A stable cluster identity and collection
+- Standalone and single-node replica-set transfers passed real fixtures.
+  Mongos topology handling is implemented but has not passed a live sharded fixture. A stable cluster identity and collection
   UUID are used where available; preview is revalidated before writing.
   Special collections (capped, clustered, GridFS, views, time-series) and
   unsupported index/options remain outside automatic structure migration.
