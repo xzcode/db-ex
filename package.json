@@ -1,7 +1,7 @@
 {
   "name": "ex-db",
   "productName": "EX DB",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "private": true,
   "type": "module",
   "description": "EX DB — local-first database explorer for MySQL, MariaDB, MongoDB, Redis, SQLite and ClickHouse",

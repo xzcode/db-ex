@@ -13,7 +13,7 @@ concurrency:
 jobs:
   real-migration:
     if: >-
-      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m12-') || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.head_ref, 'feature/object-design') || (startsWith(github.head_ref, 'fix/designer-') || startsWith(github.head_ref, 'fix/query-document-')) || startsWith(github.event.head_commit.message, 'release: DB EX v1.1.0') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.0') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.1') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.3') || startsWith(github.event.head_commit.message, 'release: EX DB v1.2.4')))
+      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m12-') || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.head_ref, 'feature/object-design') || (startsWith(github.head_ref, 'fix/designer-') || startsWith(github.head_ref, 'fix/query-document-')) || startsWith(github.event.head_commit.message, 'release: DB EX v1.1.0') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.0') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.1') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.3') || (startsWith(github.event.head_commit.message, 'release: EX DB v1.2.4') || startsWith(github.event.head_commit.message, 'release: EX DB v1.2.5'))))
     name: Real structure sync and data transfer (${{ matrix.image }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -46,10 +46,10 @@ jobs:
 
   sqlite-migration:
     if: >-
-      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m12-') || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.head_ref, 'feature/object-design') || (startsWith(github.head_ref, 'fix/designer-') || startsWith(github.head_ref, 'fix/query-document-')) || startsWith(github.event.head_commit.message, 'release: DB EX v1.1.0') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.0') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.1') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.3') || startsWith(github.event.head_commit.message, 'release: EX DB v1.2.4')))
+      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/m12-') || startsWith(github.head_ref, 'feature/m13-') || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.head_ref, 'feature/object-design') || (startsWith(github.head_ref, 'fix/designer-') || startsWith(github.head_ref, 'fix/query-document-')) || startsWith(github.event.head_commit.message, 'release: DB EX v1.1.0') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.0') || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.1') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.3') || (startsWith(github.event.head_commit.message, 'release: EX DB v1.2.4') || startsWith(github.event.head_commit.message, 'release: EX DB v1.2.5'))))
     name: Real SQLite migration workers
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -68,3 +68,6 @@ jobs:
         run: node --import tsx scripts/test-m12-million.ts
       - name: Q5 streaming file wizard round-trip and guarded writes
         run: node --import tsx scripts/test-m12-q-file-transfer.ts
+
+      - name: MySQL to MongoDB live transfer, new collections and native BSON
+        run: bash scripts/test-m12-sql-mongo-docker.sh

@@ -13,7 +13,7 @@ concurrency:
 jobs:
   server-create:
     if: >-
-      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.head_ref, 'feature/object-design') || (startsWith(github.head_ref, 'fix/designer-') || startsWith(github.head_ref, 'fix/query-document-')) || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.1') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.3') || startsWith(github.event.head_commit.message, 'release: EX DB v1.2.4')))
+      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/admin-') || (startsWith(github.head_ref, 'feature/object-design') || startsWith(github.head_ref, 'feature/m12-')) || (startsWith(github.head_ref, 'fix/designer-') || startsWith(github.head_ref, 'fix/query-document-')) || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.1') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.3') || (startsWith(github.event.head_commit.message, 'release: EX DB v1.2.4') || startsWith(github.event.head_commit.message, 'release: EX DB v1.2.5'))))
     name: Database and object creation (${{ matrix.image }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -45,7 +45,7 @@ jobs:
 
   sqlite-create:
     if: >-
-      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/admin-') || startsWith(github.head_ref, 'feature/object-design') || (startsWith(github.head_ref, 'fix/designer-') || startsWith(github.head_ref, 'fix/query-document-')) || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.1') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.3') || startsWith(github.event.head_commit.message, 'release: EX DB v1.2.4')))
+      github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'feature/admin-') || (startsWith(github.head_ref, 'feature/object-design') || startsWith(github.head_ref, 'feature/m12-')) || (startsWith(github.head_ref, 'fix/designer-') || startsWith(github.head_ref, 'fix/query-document-')) || startsWith(github.event.head_commit.message, 'release: DB EX v1.2.1') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.2') || (startsWith(github.event.head_commit.message, 'release: DB EX v1.2.3') || (startsWith(github.event.head_commit.message, 'release: EX DB v1.2.4') || startsWith(github.event.head_commit.message, 'release: EX DB v1.2.5'))))
     name: SQLite structured table creation
     runs-on: ubuntu-latest
     timeout-minutes: 12

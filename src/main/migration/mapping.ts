@@ -1,6 +1,7 @@
 import {BSON} from 'mongodb'
 import type {DatabaseKind} from '../../shared/types'
 import type {MigrationField,MigrationFieldMap,MigrationObjectMap,MigrationRequest,MigrationStep} from '../../shared/migration'
+import {validateManagedCollection} from '../../shared/database-admin'
 import {dataFileName} from '../../shared/file-transfer'
 import {compileSqlBrowsePredicate} from '../../shared/sql-browse-predicate'
 import {compileMysqlFilter,newBrowseFilter,type BrowseFilter} from '../../shared/browse-filter'
@@ -12,7 +13,7 @@ import {mysqlUpsertKeys,type SchemaObject,type SchemaSnapshot} from './mysql-sch
 import {sqliteShape,sqliteUpsertKeys} from './sqlite-shape'
 import {MysqlMigrationEndpoint} from './mysql-endpoint'
 import {SqliteMigrationEndpoint} from './sqlite-endpoint'
-import {MongoMigrationEndpoint} from './mongo-endpoint'
+import {MongoMigrationEndpoint,mongoDocumentCollection} from './mongo-endpoint'
 import {ClickHouseMigrationEndpoint} from './clickhouse-endpoint'
 import {RedisMigrationEndpoint} from './redis-endpoint'
 import type {MigrationEndpoint,CopyCallbacks} from './endpoint'
@@ -256,8 +257,11 @@ function checkMapping(s:MigrationEndpoint,t:MigrationEndpoint,source:SchemaObjec
   if(s.kind!=='redis'||t.kind!=='redis'||map.fields.length||map.predicate||map.mongoFilter||request.condition||!source||!['string','hash','list','set','zset','stream'].includes(source.type)||target&&(request.policy!=='upsert'||!['string','hash','list','set','zset','stream'].includes(target.type)))throw mappingError('Redis 仅支持原生 Key 映射')
   return {sourceFields:[],targetFields:[],filter:undefined}
  }
- if(!ordinary(source)||!ordinary(target))throw mappingError('目标或源结构需要人工审核')
- const sourceFields=mappingFields(s.kind,source!),targetFields=mappingFields(t.kind,target!)
+ const sourceReadable=s.kind==='mongodb'?mongoDocumentCollection(source):t.kind==='mongodb'&&['mysql','mariadb'].includes(s.kind)?source?.type==='BASE TABLE'&&!!source.shape?.columns.length:ordinary(source)
+ const targetWritable=t.kind==='mongodb'?(!target||mongoDocumentCollection(target)):ordinary(target)
+ if(!sourceReadable||!targetWritable)throw mappingError('目标或源结构需要人工审核')
+ if(t.kind==='mongodb')validateManagedCollection(map.target)
+ const sourceFields=mappingFields(s.kind,source!),targetFields=target?mappingFields(t.kind,target):[]
  if(!map.fields.length)throw mappingError()
  for(const f of map.fields){
   if(s.kind==='mongodb')bsonName(f.source);else if(!sourceFields.some(c=>c.name===f.source))throw mappingError('源字段不存在')
@@ -276,12 +280,30 @@ function checkMapping(s:MigrationEndpoint,t:MigrationEndpoint,source:SchemaObjec
  const filter=filterFor(map,request,s.kind,sourceFields)
  return {sourceFields,targetFields,filter}
 }
+export function automaticSqlMongoMap(kind:DatabaseKind,source:SchemaObject,policy:MigrationRequest['policy']):MigrationObjectMap{
+ const fields=mappingFields(kind,source)
+ if(!fields.length)throw mappingError('源字段不存在')
+ const result:MigrationObjectMap={source:source.name,target:source.name,fields:fields.map(f=>({source:f.name,target:f.name,conversion:'auto'}))}
+ if(!fields.some(f=>f.name==='_id')){
+  const keys=fields.filter(f=>f.primary)
+  if(keys.length===1)result.fields.push({source:keys[0]!.name,target:'_id',conversion:'auto'})
+  else if(policy==='upsert')throw mappingError('自动插入更新需要单字段主键；请手动映射 _id')
+ }
+ return result
+}
+export function automaticSqlMongoPlan(s:MigrationEndpoint,t:MigrationEndpoint,source:SchemaSnapshot,target:SchemaSnapshot,request:MigrationRequest):MigrationStep[]{
+ return source.objects.map((object,i)=>{
+  try{return {...mappedPlan(s,t,source,target,{...request,mappings:[automaticSqlMongoMap(s.kind,object,request.policy)]})[0]!,id:'step-'+i}}
+  catch(e){return {...reviewStep(object.name,i),changes:[e instanceof Error?e.message:'MIGRATION_MAPPING: 字段或对象映射无效']}}
+ })
+}
 export function mappedPlan(s:MigrationEndpoint,t:MigrationEndpoint,source:SchemaSnapshot,target:SchemaSnapshot,request:MigrationRequest):MigrationStep[]{
  return request.mappings!.map((map,i)=>{
   const step={...reviewStep(map.source,i),targetName:map.target}
   try{
    checkMapping(s,t,source.objects.find(o=>o.name===map.source),target.objects.find(o=>o.name===map.target),map,request)
-   return {...step,action:'copy',executable:true,transfer:true,changes:['MAPPED DATA TRANSFER',...map.fields.map(f=>f.source+' → '+f.target+' ('+f.conversion+')'),...(map.predicate||map.mongoFilter||request.condition?['FILTER SOURCE RECORDS']:[])]}
+   const create=t.kind==='mongodb'&&!target.objects.some(o=>o.name===map.target)
+   return {...step,action:create?'create':'copy',executable:true,transfer:true,changes:[...(create?['CREATE TARGET COLLECTION']:[]),'MAPPED DATA TRANSFER',...map.fields.map(f=>f.source+' → '+f.target+' ('+f.conversion+')'),...(map.predicate||map.mongoFilter||request.condition?['FILTER SOURCE RECORDS']:[])]}
   }catch(e){return {...step,changes:[e instanceof Error&&/^MIGRATION_(MAPPING|CONDITION|TYPE):/.test(e.message)?e.message:'MIGRATION_MAPPING: 字段或对象映射无效']}}
  })
 }

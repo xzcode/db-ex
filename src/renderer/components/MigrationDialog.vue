@@ -2,7 +2,7 @@
 import {displayOperationError} from "../../shared/confirmation-cancel"
 import {computed,nextTick,onBeforeUnmount,onMounted,ref,watch} from 'vue'
 import {t,localize} from '../i18n'
-import {migrationSupported,migrationPairSupported,migrationNativePair,migrationPolicies,migrationConditions,migrationRemaining,migrationPolicyLabel,type MigrationCondition,type MigrationPolicy,type MigrationCatalog,type MigrationJob,type MigrationMode,type MigrationPlan,type MigrationRequest,type MigrationObjectMap,type MigrationTemplate} from '../../shared/migration'
+import {automaticMongoTransfer,migrationSupported,migrationPairSupported,migrationNativePair,migrationPolicies,migrationConditions,migrationRemaining,migrationPolicyLabel,type MigrationCondition,type MigrationPolicy,type MigrationCatalog,type MigrationJob,type MigrationMode,type MigrationPlan,type MigrationRequest,type MigrationObjectMap,type MigrationTemplate} from '../../shared/migration'
 import MigrationMappingPanel from './MigrationMappingPanel.vue'
 import type {SavedConnection} from '../../shared/types'
 const props=defineProps<{connections:SavedConnection[];initialMode:MigrationMode;sourceId?:string;database?:string;initialObjects?:string[]}>()
@@ -20,8 +20,9 @@ const sourceKind=computed(()=>profiles.value.find(c=>c.id===sourceId.value)?.kin
 const targetKind=computed(()=>profiles.value.find(c=>c.id===targetId.value)?.kind)
 const targetProfiles=computed(()=>profiles.value.filter(c=>!sourceKind.value||migrationPairSupported(sourceKind.value,c.kind,mode.value)))
 const mappedEnabled=ref(false),mappingReady=ref(false),mappingBusy=ref(false),mappings=ref<MigrationObjectMap[]>([])
-const mappedRequired=computed(()=>!!sourceKind.value&&!!targetKind.value&&!migrationNativePair(sourceKind.value,targetKind.value))
-const mapped=computed(()=>mode.value==='data'&&(mappedEnabled.value||mappedRequired.value))
+const autoMongo=computed(()=>!!sourceKind.value&&targetKind.value==='mongodb'&&automaticMongoTransfer(sourceKind.value,targetKind.value))
+const mappedRequired=computed(()=>!!sourceKind.value&&!!targetKind.value&&!migrationNativePair(sourceKind.value,targetKind.value)&&!autoMongo.value)
+const mapped=computed(()=>mode.value!=='schema'&&(mode.value==='data'||targetKind.value==='mongodb')&&(mappedEnabled.value||mappedRequired.value))
 const templates=ref<MigrationTemplate[]>([]),templateId=ref(''),templateName=ref('')
 const selectedTemplate=computed(()=>templates.value.find(v=>v.id===templateId.value))
 const templatesReady=ref(false)
@@ -53,7 +54,7 @@ const actionLabels:Record<string,string>={create:'创建',alter:'修改',copy:'�
 function changeLabel(value:string){
  const prefixes:Record<string,string>={'ADD COLUMN ':'新增字段 {0}','TARGET ONLY COLUMN ':'仅目标存在字段 {0}','MODIFY COLUMN ':'修改字段 {0}','ADD INDEX ':'新增索引 {0}','TARGET ONLY INDEX ':'仅目标存在索引 {0}','MODIFY INDEX ':'修改索引 {0}'}
  for(const [prefix,key] of Object.entries(prefixes))if(value.startsWith(prefix))return t(key,[value.slice(prefix.length)])
- const exact:Record<string,string>={'COLUMN ORDER':'字段顺序变化','TABLE OPTIONS':'表属性变化','CONSTRAINTS / SPECIAL DEFINITION':'约束或特殊定义变化','TARGET ONLY OBJECT':'仅目标存在','MISSING TARGET OBJECT':'目标对象不存在','UNSUPPORTED DEFINITION — MANUAL REVIEW':'复杂结构需要人工审核','OBJECT TYPE DIFFERS':'对象类型不同','SPECIAL OBJECT / CONSTRAINT / TRIGGER — MANUAL REVIEW':'复杂结构需要人工审核','COLUMN DEFINITION OR TABLE OPTIONS DIFFER':'字段定义或表属性不同','APPEND DATA — STOP ON CONFLICT':'追加数据，冲突时停止','MANUAL REVIEW':'人工审核','UPSERT MATCHING PRIMARY KEY':'按主键插入或更新','REPLACE TABLE DATA IN TRANSACTION':'清空目标表后传输','FILTER SOURCE RECORDS':'仅传输符合条件的源记录','UPSERT REQUIRES MATCHING PRIMARY KEY':'插入更新需要相同且受支持的主键','FILTER FIELD OR TYPE UNSUPPORTED':'筛选字段或类型不受支持','COPY KEY WITH TTL — REPLACE':'覆盖同名 Key 并保留 TTL','APPEND DATA — NONTRANSACTIONAL':'追加数据，非事务写入','TARGET KEY EXISTS — MANUAL REVIEW':'目标 Key 已存在','COPY KEY WITH TTL — NO REPLACE':'复制 Key 和 TTL，不覆盖','MAPPED DATA TRANSFER':'映射数据传输','DEPENDENCY REQUIRES MANUAL REVIEW':'依赖关系需要人工审核'}
+ const exact:Record<string,string>={'COLUMN ORDER':'字段顺序变化','TABLE OPTIONS':'表属性变化','CONSTRAINTS / SPECIAL DEFINITION':'约束或特殊定义变化','TARGET ONLY OBJECT':'仅目标存在','MISSING TARGET OBJECT':'目标对象不存在','UNSUPPORTED DEFINITION — MANUAL REVIEW':'复杂结构需要人工审核','OBJECT TYPE DIFFERS':'对象类型不同','SPECIAL OBJECT / CONSTRAINT / TRIGGER — MANUAL REVIEW':'复杂结构需要人工审核','COLUMN DEFINITION OR TABLE OPTIONS DIFFER':'字段定义或表属性不同','APPEND DATA — STOP ON CONFLICT':'追加数据，冲突时停止','MANUAL REVIEW':'人工审核','UPSERT MATCHING PRIMARY KEY':'按主键插入或更新','REPLACE TABLE DATA IN TRANSACTION':'清空目标表后传输','FILTER SOURCE RECORDS':'仅传输符合条件的源记录','UPSERT REQUIRES MATCHING PRIMARY KEY':'插入更新需要相同且受支持的主键','FILTER FIELD OR TYPE UNSUPPORTED':'筛选字段或类型不受支持','COPY KEY WITH TTL — REPLACE':'覆盖同名 Key 并保留 TTL','APPEND DATA — NONTRANSACTIONAL':'追加数据，非事务写入','TARGET KEY EXISTS — MANUAL REVIEW':'目标 Key 已存在','COPY KEY WITH TTL — NO REPLACE':'复制 Key 和 TTL，不覆盖','MAPPED DATA TRANSFER':'映射数据传输','CREATE TARGET COLLECTION':'创建目标集合','COPY DOCUMENTS ONLY':'仅复制文档，保留目标集合属性','DEPENDENCY REQUIRES MANUAL REVIEW':'依赖关系需要人工审核'}
  return t(exact[value]||value)
 }
 const phaseLabels:Record<string,string>={checking:'检查结构',structure:'结构变更',copying:'正在传输',committing:'提交事务',finished:'已结束'}
@@ -67,9 +68,9 @@ watch(policy,()=>{if(policy.value==='replace')conditionEnabled.value=false})
 watch([objects,mapped,targetObjects],()=>{
  if(!mapped.value)return
  const old=mappings.value
- mappings.value=objects.value.map(source=>old.find(m=>m.source===source)||{source,target:sourceKind.value==='redis'||targetObjects.value.includes(source)?source:'',fields:[]})
+ mappings.value=objects.value.map(source=>old.find(m=>m.source===source)||{source,target:sourceKind.value==='redis'||targetKind.value==='mongodb'||targetObjects.value.includes(source)?source:'',fields:[]})
 },{deep:true})
-watch(mode,value=>{if(value!=='data'){mappedEnabled.value=false;mappingReady.value=false;if(targetId.value&&!targetProfiles.value.some(p=>p.id===targetId.value)){targetId.value='';targetDb.value='';targetCatalog.value=undefined}}})
+watch(mode,value=>{if(value!=='data'&&!(value==='structure-data'&&targetKind.value==='mongodb')){mappedEnabled.value=false;mappingReady.value=false;if(targetId.value&&!targetProfiles.value.some(p=>p.id===targetId.value)){targetId.value='';targetDb.value='';targetCatalog.value=undefined}}})
 watch(()=>sourceKind.value,kind=>{if(kind==='clickhouse'&&condition.value.operator!=='eq')condition.value.operator='eq'})
 watch(templateId,()=>{if(selectedTemplate.value)templateName.value=selectedTemplate.value.name})
 
@@ -88,7 +89,7 @@ async function catalog(which:'source'|'target',database?:string){
   if(database){objects.value=objects.value.filter(name=>result.objects?.some(o=>o.name===name))}
   else{sourceDb.value=result.databases.includes(sourceDb.value)?sourceDb.value:'';if(sourceDb.value)await catalog('source',sourceDb.value)}
  }else{
-  targetCatalog.value=result;targetDb.value=result.databases.includes(targetDb.value)?targetDb.value:''
+  targetCatalog.value=result;targetDb.value=targetKind.value==='mongodb'||result.databases.includes(targetDb.value)?targetDb.value:''
   if(!database&&targetDb.value)await catalog('target',targetDb.value)
  }
 }
@@ -214,7 +215,7 @@ async function resume(){
      <div class="migration-database-row">
       <label class="field">{{t('数据库')}}
        <select v-if="which==='source'" v-model="sourceDb" :disabled="busy||mappingBusy||!sourceCatalog" @change="changeSourceDatabase"><option value="">{{t('请选择数据库')}}</option><option v-for="db in sourceCatalog?.databases||[]" :key="db" :value="db">{{db}}</option></select>
-       <select v-else v-model="targetDb" :disabled="busy||mappingBusy||!targetCatalog" @change="changeTargetDatabase"><option value="">{{t('请选择数据库')}}</option><option v-for="db in targetCatalog?.databases||[]" :key="db" :value="db">{{db}}</option></select>
+       <template v-else-if="targetKind==='mongodb'"><input v-model.trim="targetDb" :aria-label="t('数据库')" list="migration-mongo-target-databases" :disabled="busy||mappingBusy||!targetCatalog" :placeholder="t('选择或输入目标数据库')" @change="changeTargetDatabase"/><datalist id="migration-mongo-target-databases"><option v-for="db in targetCatalog?.databases||[]" :key="db" :value="db"/></datalist></template><select v-else v-model="targetDb" :disabled="busy||mappingBusy||!targetCatalog" @change="changeTargetDatabase"><option value="">{{t('请选择数据库')}}</option><option v-for="db in targetCatalog?.databases||[]" :key="db" :value="db">{{db}}</option></select>
       </label>
       <button class="btn secondary" :disabled="busy||!(which==='source'?sourceId:targetId)" @click="act(()=>catalog(which))">{{t('刷新')}}</button>
      </div>
@@ -234,8 +235,9 @@ async function resume(){
     </div>
    </div>
    <label v-if="canDependencies" class="migration-check"><input v-model="includeDependencies" type="checkbox" :disabled="busy||mappingBusy"/>{{t('包含普通外键及依赖顺序')}}</label>
-   <label v-if="mode==='data'&&sourceKind&&targetKind" class="migration-check"><input type="checkbox" :checked="mapped" :disabled="busy||mappingBusy||mappedRequired" @change="mappedEnabled=($event.target as HTMLInputElement).checked"/>{{t('启用对象及字段映射')}}</label>
+   <label v-if="mode!=='schema'&&(mode==='data'||targetKind==='mongodb')&&sourceKind&&targetKind" class="migration-check"><input type="checkbox" :checked="mapped" :disabled="busy||mappingBusy||mappedRequired" @change="mappedEnabled=($event.target as HTMLInputElement).checked"/>{{t('启用对象及字段映射')}}</label>
    <MigrationMappingPanel v-if="mapped&&sourceKind&&targetKind&&sourceDb&&targetDb&&objects.length" v-model="mappings" :source-id="sourceId" :source-db="sourceDb" :target-id="targetId" :target-db="targetDb" :source-kind="sourceKind" :target-kind="targetKind" :target-objects="targetObjects" :busy="busy" :allow-filters="policy!=='replace'&&!conditionEnabled" @ready="mappingReady=$event" @busy-change="mappingBusy=$event"/>
+   <p v-if="autoMongo&&!mapped" class="migration-hint">{{t('自动将源表复制为同名 MongoDB 集合；不存在时创建集合，保留原字段及受支持的 BSON 类型。关系型索引、外键和触发器不会复制。')}}</p>
    <div v-if="conditionAllowed" class="migration-condition">
     <label class="migration-check"><input v-model="conditionEnabled" type="checkbox" :disabled="busy"/>{{t('源记录条件')}}</label>
     <template v-if="conditionEnabled"><input v-model="condition.field" :disabled="busy" :aria-label="t('筛选字段')" :placeholder="t('筛选字段')" maxlength="200"/>

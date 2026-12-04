@@ -10,7 +10,7 @@ export async function confirmOperation(parent:BrowserWindow,message:string,detai
  try{
   const theme=await parent.webContents.executeJavaScript('document.documentElement.dataset.theme || "dark"').catch(()=> 'dark')
   if(parent.isDestroyed())throw Error(confirmationCancelledCode)
-  const win=new BrowserWindow({parent,modal:true,show:false,frame:false,resizable:true,width:780,height:560,minWidth:480,minHeight:380,backgroundColor:theme==='light'||theme==='soft-light'?'#f6f4ed':'#303236',title:labels.title,webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,spellcheck:false,devTools:false}})
+  const win=new BrowserWindow({parent,modal:true,show:false,frame:false,resizable:true,width:780,height:560,minWidth:480,minHeight:380,backgroundColor:theme==='light'||theme==='soft-light'||theme==='classic-light'?'#f6f4ed':'#303236',title:labels.title,webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,spellcheck:false,devTools:false}})
   await new Promise<void>((resolve,reject)=>{
    let finished=false
    const finish=(accepted:boolean,failure?:Error)=>{if(finished)return;finished=true;parent.removeListener('closed',parentClosed);if(!win.isDestroyed())win.destroy();accepted?resolve():reject(failure||Error(confirmationCancelledCode))}

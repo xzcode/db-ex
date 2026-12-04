@@ -88,7 +88,7 @@ if (!monaco.languages.getLanguages().some(language=>language.id==='dbex-mongo-sc
 }
 function applyTheme() {
   const theme=document.documentElement.dataset.theme||'dark'
-  const light=theme==='light'||theme==='soft-light'
+  const light=theme==='light'||theme==='soft-light'||theme==='classic-light'
   const p=preferences.value.editor
   if(!p.customColors){
     if(theme==='gray'||theme==='black'||theme==='soft-light'){

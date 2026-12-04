@@ -14,7 +14,7 @@ const current=computed(()=>maps.value.find(m=>m.source===selected.value))
 const relational=computed(()=>['mysql','mariadb','sqlite'].includes(props.sourceKind))
 const redis=computed(()=>props.sourceKind==='redis')
 const valid=computed(()=>!loading.value&&paramsValid.value&&maps.value.length>0&&maps.value.every(m=>{
- if(!m.target||!redis.value&&!props.targetObjects.includes(m.target)||!redis.value&&(!m.fields.length||m.fields.some(f=>!f.source||!f.target)))return false
+ if(!m.target||!redis.value&&props.targetKind!=='mongodb'&&!props.targetObjects.includes(m.target)||!redis.value&&(!m.fields.length||m.fields.some(f=>!f.source||!f.target)))return false
  if(m.predicate){try{compileSqlBrowsePredicate(m.predicate,props.sourceKind==='sqlite'?'sqlite':'mysql')}catch{return false}}
  if(m.mongoFilter){try{const value=JSON.parse(m.mongoFilter);if(!value||typeof value!=='object'||Array.isArray(value))return false}catch{return false}}
  return true
@@ -33,7 +33,7 @@ async function loadFields(auto=false){
  loading.value=true;error.value=''
  try{
   const from=await window.dbex.migrationFields(props.sourceId,props.sourceDb,m.source)
-  const to=await window.dbex.migrationFields(props.targetId,props.targetDb,m.target)
+  const to=props.targetKind==='mongodb'&&!props.targetObjects.includes(m.target)?[]:await window.dbex.migrationFields(props.targetId,props.targetDb,m.target)
   if(identity!==[props.sourceId,props.sourceDb,props.targetId,props.targetDb,current.value?.source,current.value?.target].join('\0'))return
   sourceFields.value=from;targetFields.value=to
   if(auto||!m.fields.length)m.fields=from.filter(f=>props.targetKind==='mongodb'||to.some(c=>c.name===f.name)).map(f=>({source:f.name,target:f.name,conversion:'auto'}))
@@ -60,7 +60,7 @@ const conversionLabels:Record<string,string>={auto:'自动（保留类型）',te
   <div class="migration-map-head"><strong>{{t('对象及字段映射')}}</strong><span class="muted-text">{{maps.length}} {{t('对象')}}</span></div>
   <div v-if="current" class="migration-map-controls">
    <label class="field">{{t('源对象')}}<select v-model="selected" :disabled="busy||loading||!paramsValid" :aria-label="t('源对象')"><option v-for="m in maps" :key="m.source" :value="m.source">{{m.source}}{{m.target&&m.target!==m.source?' → '+m.target:''}}</option></select></label>
-   <label class="field">{{t('目标对象')}}<input v-if="redis" :value="current.target" :disabled="busy||loading" :aria-label="t('目标对象')" @input="changeTarget(($event.target as HTMLInputElement).value)"/><select v-else :value="current.target" :disabled="busy||loading" :aria-label="t('目标对象')" @change="changeTarget(($event.target as HTMLSelectElement).value)"><option value="">{{t('请选择目标对象')}}</option><option v-for="name in targetObjects" :key="name" :value="name">{{name}}</option></select></label>
+   <label class="field">{{t('目标对象')}}<input v-if="redis||targetKind==='mongodb'" :list="redis?undefined:'migration-mongo-target-objects'" :value="current.target" :disabled="busy||loading" :aria-label="t('目标对象')" @input="changeTarget(($event.target as HTMLInputElement).value)"/><select v-else :value="current.target" :disabled="busy||loading" :aria-label="t('目标对象')" @change="changeTarget(($event.target as HTMLSelectElement).value)"><option value="">{{t('请选择目标对象')}}</option><option v-for="name in targetObjects" :key="name" :value="name">{{name}}</option></select><datalist v-if="targetKind==='mongodb'" id="migration-mongo-target-objects"><option v-for="name in targetObjects" :key="name" :value="name"/></datalist></label>
    <template v-if="!redis"><button class="btn secondary small" :disabled="busy||loading||!current.target" @click="loadFields()">{{t('加载字段')}}</button><button class="btn secondary small" :disabled="busy||loading||!current.target" @click="loadFields(true)">{{t('按同名字段匹配')}}</button><button class="btn secondary small" :disabled="busy||loading" @click="current.fields.push({source:'',target:'',conversion:'auto'})">{{t('添加字段映射')}}</button></template>
   </div>
   <p v-if="error" class="inline-message error" role="alert">{{localize(error)}}</p>
@@ -72,7 +72,7 @@ const conversionLabels:Record<string,string>={auto:'自动（保留类型）',te
    <div v-if="relational" class="migration-map-filters"><label class="field">{{t('SQL 条件')}}<textarea :value="current.predicate?.text||''" :disabled="busy||loading" :aria-label="t('SQL 条件')" placeholder="id >= ? AND status = 'active'" rows="2" @input="setPredicate(($event.target as HTMLTextAreaElement).value)"/></label><label class="field">{{t('SQL 参数 JSON 数组')}}<textarea :value="paramsDraft" :disabled="busy||loading" :aria-label="t('SQL 参数 JSON 数组')" rows="2" @input="setParams(($event.target as HTMLTextAreaElement).value)"/></label></div>
    <label v-else-if="sourceKind==='mongodb'" class="field">{{t('MongoDB EJSON 筛选')}}<textarea :value="current.mongoFilter||''" :disabled="busy||loading" :aria-label="t('MongoDB EJSON 筛选')" rows="2" placeholder='{"status":"active"}' @input="setMongoFilter(($event.target as HTMLTextAreaElement).value)"/></label>
   </template>
-  <p class="compact-help">{{t(redis?'映射 Key 名称，不修改原始数据类型和绝对过期时间。':'仅映射现有目标对象。自动模式不做可能丢失精度的转换；显式类型转换失败时停止当前对象。')}}</p>
+  <p class="compact-help">{{t(redis?'映射 Key 名称，不修改原始数据类型和绝对过期时间。':targetKind==='mongodb'?'MongoDB 目标集合不存在时可创建。自动转换不会静默丢失精度。':'仅映射现有目标对象。自动模式不做可能丢失精度的转换；显式类型转换失败时停止当前对象。')}}</p>
  </section>
 </template>
 <style scoped>

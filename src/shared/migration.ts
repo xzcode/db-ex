@@ -34,7 +34,8 @@ export interface MigrationJob {
 }
 export function migrationSupported(kind:DatabaseKind){return ['mysql','mariadb','mongodb','redis','sqlite','clickhouse'].includes(kind)}
 export function migrationMappedPairSupported(source:DatabaseKind,target:DatabaseKind){return migrationSupported(source)&&migrationSupported(target)&&(source==='redis'&&target==='redis'||source!=='redis'&&target!=='redis')}
-export function migrationPairSupported(source:DatabaseKind,target:DatabaseKind,mode?:MigrationMode){return migrationSupported(source)&&migrationSupported(target)&&(source===target||['mysql','mariadb'].includes(source)&&['mysql','mariadb'].includes(target)||mode==='data'&&migrationMappedPairSupported(source,target))}
+export function automaticMongoTransfer(source:DatabaseKind,target:DatabaseKind){return ['mysql','mariadb'].includes(source)&&target==='mongodb'}
+export function migrationPairSupported(source:DatabaseKind,target:DatabaseKind,mode?:MigrationMode){return migrationSupported(source)&&migrationSupported(target)&&(source===target||['mysql','mariadb'].includes(source)&&['mysql','mariadb'].includes(target)||mode==='data'&&migrationMappedPairSupported(source,target)||mode==='structure-data'&&automaticMongoTransfer(source,target))}
 export function migrationNativePair(source:DatabaseKind,target:DatabaseKind){return migrationPairSupported(source,target)}
 export function migrationRemaining(job:MigrationJob):string[]{
  if(job.state!=='failed'&&job.state!=='cancelled')return []
@@ -74,7 +75,7 @@ export function normalizeMigrationRequest(value:unknown):MigrationRequest{
  }
  let mappings:MigrationObjectMap[]|undefined
  if(input.mappings!==undefined){
-  if(mode!=='data'||!objects||!Array.isArray(input.mappings)||input.mappings.length!==objects.length)throw Error('MIGRATION_MAPPING: 映射仅支持显式选择的仅数据迁移')
+  if(mode==='schema'||!objects||!Array.isArray(input.mappings)||input.mappings.length!==objects.length)throw Error('MIGRATION_MAPPING: 映射需要显式选择数据传输对象')
   mappings=input.mappings.map(raw=>{
    if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('MIGRATION_MAPPING: 字段或对象映射无效')
    const m=raw as MigrationObjectMap,source=migrationName(m.source),target=migrationName(m.target)
