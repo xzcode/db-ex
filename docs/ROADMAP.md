@@ -486,3 +486,8 @@ seven existing workflows (including all 12 M11 database compatibility jobs,
 three-platform package builds and desktop launches, and actual macOS icon
 evidence). Keep the upgrade fixture and later-release scheduling intact.
 Historical 47-job results above are unchanged.
+
+
+### v1.2.5 — Workspace and MongoDB transfer
+
+See [release scope](RELEASE_v1.2.5.md). Connection workspace menu and management table, Classic light palette, automatic SQL-to-MongoDB mappings, target creation and broader native document transfer. Full CI, including actual topology and installer verification, remains necessary before release.

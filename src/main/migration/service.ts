@@ -9,7 +9,7 @@ import {planMysqlMigration,type SchemaSnapshot} from './mysql-schema'
 import {MongoMigrationEndpoint,planMongoMigration} from './mongo-endpoint'
 import {RedisMigrationEndpoint,planRedisMigration} from './redis-endpoint'
 import type {MigrationEndpoint} from './endpoint'
-import {migrationPairSupported,migrationMappedPairSupported,migrationNativePair,migrationPolicies,migrationConditions,migrationRemaining,type MigrationStep} from '../../shared/migration'
+import {automaticMongoTransfer,migrationPairSupported,migrationMappedPairSupported,migrationNativePair,migrationPolicies,migrationConditions,migrationRemaining,type MigrationStep} from '../../shared/migration'
 import {sqlMigrationCondition} from './condition'
 import {mongoMigrationFilter} from './mongo-condition'
 import {mysqlUpsertKeys} from './mysql-schema'
@@ -18,7 +18,7 @@ import {SqliteMigrationEndpoint} from './sqlite-endpoint'
 import {planSqliteMigration} from './sqlite-shape'
 import {ClickHouseMigrationEndpoint,planClickHouseMigration} from './clickhouse-endpoint'
 import type {MigrationHistory} from './history'
-import {mappingFields,mappedPlan,copyMapped} from './mapping'
+import {automaticSqlMongoMap,automaticSqlMongoPlan,mappingFields,mappedPlan,copyMapped} from './mapping'
 import type {SqliteProcessFactory} from '../operations/sqlite-client'
 export async function openEndpoint(config:ConnectionConfig,signal:AbortSignal,factory?:SqliteProcessFactory,modulePath?:string):Promise<MigrationEndpoint>{
  switch(config.kind){
@@ -31,6 +31,7 @@ export async function openEndpoint(config:ConnectionConfig,signal:AbortSignal,fa
 }
 function buildMigrationPlan(source:SchemaSnapshot,target:SchemaSnapshot,request:MigrationRequest,s:MigrationEndpoint,t:MigrationEndpoint){
  if(request.mappings)return mappedPlan(s,t,source,target,request)
+ if(request.mode!=='schema'&&automaticMongoTransfer(s.kind,t.kind))return automaticSqlMongoPlan(s,t,source,target,request)
  const policy=request.policy||'append'
  let steps:MigrationStep[]
  if(s.kind==='clickhouse')steps=planClickHouseMigration(source,target,request.mode,request.target.database)
@@ -70,6 +71,11 @@ function snapshotKey(snapshot:SchemaSnapshot){
  // table definitions. Other definitions remain exact.
  return fingerprint(snapshot.objects.map(o=>({...o,definition:o.shape?.safe?undefined:o.definition})))
 }
+function rejectSharedMongoObjects(s:MigrationEndpoint,t:MigrationEndpoint,source:SchemaSnapshot,target:SchemaSnapshot){
+ if(s.kind!=='mongodb'||t.kind!=='mongodb')return
+ const sourceIds=new Set(source.objects.map(o=>(o.details as {uuid?:string}|undefined)?.uuid).filter(Boolean))
+ if(target.objects.some(o=>{const id=(o.details as {uuid?:string}|undefined)?.uuid;return !!id&&sourceIds.has(id)}))throw Error('MIGRATION_SAME_TARGET: 源与目标不能是同一数据库')
+}
 type PrivatePlan={plan:MigrationPlan;sourceKey:string;targetKey:string;sourceConfig:string;targetConfig:string;sourceIdentity:string;targetIdentity:string;resumeFrom?:string;resumeKey?:string}
 type Active={controller:AbortController;done:Promise<unknown>}
 function label(config:ConnectionConfig,database:string){
@@ -99,7 +105,7 @@ export class MigrationService{
  validateRequest(request:MigrationRequest){this.configs(request)}
  private configs(request:MigrationRequest){
   const source=this.config(request.source.connectionId),target=this.config(request.target.connectionId)
-  if(!migrationPairSupported(source.kind,target.kind,request.mode)||source.kind==='redis'&&request.mode==='schema'||request.mappings&&!migrationMappedPairSupported(source.kind,target.kind)||!request.mappings&&!migrationNativePair(source.kind,target.kind))throw new Error('MIGRATION_UNSUPPORTED: 当前数据库类型尚不支持此操作')
+  if(!migrationPairSupported(source.kind,target.kind,request.mode)||source.kind==='redis'&&request.mode==='schema'||request.mappings&&!migrationMappedPairSupported(source.kind,target.kind)||!request.mappings&&!migrationNativePair(source.kind,target.kind)&&!automaticMongoTransfer(source.kind,target.kind)||request.mappings&&request.mode==='structure-data'&&target.kind!=='mongodb')throw new Error('MIGRATION_UNSUPPORTED: 当前数据库类型尚不支持此操作')
   if(!migrationPolicies(target.kind).includes(request.policy||'append')||request.condition&&!migrationConditions(source.kind)&&!(request.mappings&&source.kind==='clickhouse'))throw new Error('MIGRATION_UNSUPPORTED: 当前数据库类型尚不支持此操作')
   if(request.includeDependencies&&(!['mysql','mariadb'].includes(source.kind)||source.kind!==target.kind))throw Error('MIGRATION_DEPENDENCY: 外键依赖迁移仅支持同类型关系型数据库')
   if(protectedDatabase(source.kind,request.source.database)||protectedDatabase(target.kind,request.target.database)||source.kind==='clickhouse'&&['system','information_schema'].includes(request.source.database.toLowerCase())||target.kind==='clickhouse'&&['system','information_schema'].includes(request.target.database.toLowerCase()))throw new Error('MIGRATION_DATABASE: 不允许操作系统数据库')
@@ -163,6 +169,7 @@ export class MigrationService{
     if(checkpoint&&(checkpoint.sourceIdentityKey!==fingerprint(s.identity)||checkpoint.targetIdentityKey!==fingerprint(t.identity)))throw Error('MIGRATION_STALE: 续传连接身份已变化')
     const source=await s.schema(request.source.database,request.objects),target=await t.schema(request.target.database,request.mappings?.map(m=>m.target)||request.objects)
     if(request.objects?.some(name=>!source.objects.some(o=>o.name===name)&&!target.objects.some(o=>o.name===name)))throw new Error('MIGRATION_STALE: 结构已变化，请重新比较')
+    rejectSharedMongoObjects(s,t,source,target)
     const steps=buildMigrationPlan(source,target,request,s,t)
     if(steps.length>200)throw new Error('MIGRATION_LIMIT: 请选择不超过100个对象')
     const plan:MigrationPlan={id:randomUUID(),request,sourceLabel:label(configs.source,request.source.database),targetLabel:label(configs.target,request.target.database),sourceKind:s.kind,targetKind:t.kind,expiresAt:Date.now()+PLAN_TTL,steps}
@@ -223,6 +230,7 @@ export class MigrationService{
      if(s.identity!==item.sourceIdentity||t.identity!==item.targetIdentity)throw new Error('MIGRATION_STALE: 结构已变化，请重新比较')
      if(steps.some(x=>x.transfer))await s.startSourceSnapshot()
      const source=await s.schema(request.source.database,request.objects),target=await t.schema(request.target.database,request.mappings?.map(m=>m.target)||request.objects)
+     rejectSharedMongoObjects(s,t,source,target)
      if(snapshotKey(source)!==item.sourceKey||snapshotKey(target)!==item.targetKey)throw new Error('MIGRATION_STALE: 结构已变化，请重新比较')
      await t.prepareTarget()
      for(const step of steps){
@@ -234,14 +242,15 @@ export class MigrationService{
       const expectedSource={objects:source.objects.filter(o=>o.name===step.name)}
       const targetName=step.targetName||step.name
       const expectedTarget={objects:target.objects.filter(o=>o.name===targetName)}
-      const mapping=request.mappings?.find(m=>m.source===step.name)
+      const mapping=request.mappings?.find(m=>m.source===step.name)||(automaticMongoTransfer(s.kind,t.kind)?automaticSqlMongoMap(s.kind,expectedSource.objects[0]!,request.policy):undefined)
       if(snapshotKey(await s.schema(request.source.database,[step.name]))!==snapshotKey(expectedSource)||snapshotKey(await t.schema(request.target.database,[targetName]))!==snapshotKey(expectedTarget))throw new Error('MIGRATION_STALE: 结构已变化，请重新比较')
       if(step.action==='create'||step.action==='alter'){
        job.phase='structure';uncertain=true
        job.retryable=job.retryable!.filter(n=>n!==step.name);await this.checkpoint(job)
        const object=expectedSource.objects[0]
        if(!object)throw new Error('MIGRATION_STALE: 结构已变化，请重新比较')
-       await t.applyStep(step,request.target.database,object)
+       if(mapping&&t instanceof MongoMigrationEndpoint&&step.action==='create')await t.createMappedCollection(request.target.database,targetName)
+       else await t.applyStep(step,request.target.database,object)
        uncertain=false;job.created.push(step.name);if(step.transfer&&!request.includeDependencies)job.retryable!.push(step.name);await this.checkpoint(job)
       }
       if(step.transfer){
@@ -257,7 +266,7 @@ export class MigrationService{
         pending=>{job.rowsPending=pending},
         ()=>{job.phase='committing';uncertain=true;job.retryable=job.retryable!.filter(n=>n!==step.name)},
         rows=>{job.rowsCommitted+=rows;job.rowsPending=0;uncertain=false}]
-       if(mapping)await copyMapped(s,t,object,expectedTarget.objects[0],mapping,request,signal,...callbacks)
+       if(mapping)await copyMapped(s,t,object,step.action==='create'?(await t.schema(request.target.database,[targetName])).objects[0]:expectedTarget.objects[0],mapping,request,signal,...callbacks)
        else await t.copyFrom(s,request.source.database,request.target.database,object,{policy:request.policy||'append',condition:request.condition},...callbacks)
       }
       job.completed.push(step.name);job.retryable=job.retryable!.filter(n=>n!==step.name)

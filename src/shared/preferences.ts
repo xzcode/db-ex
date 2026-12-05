@@ -13,10 +13,10 @@ export interface EditorPreferences {
   lineNumbers:boolean; folding:boolean; brackets:boolean; syntax:boolean; insertSpaces:boolean; tabSize:number; wordWrap:boolean;
   fontFamily:typeof editorFonts[number]; fontSize:number; maxHighlightMB:number; customColors:boolean; colors:Record<SyntaxRole,string>
 }
-export const themeChoices=['dark','light','gray','black','soft-light','system'] as const
+export const themeChoices=['dark','light','gray','black','soft-light','classic-light','system'] as const
 export type AppTheme=typeof themeChoices[number]
 export type ResolvedTheme=Exclude<AppTheme,'system'>
-export const isLightTheme=(theme:AppTheme|string)=>theme==='light'||theme==='soft-light'
+export const isLightTheme=(theme:AppTheme|string)=>theme==='light'||theme==='soft-light'||theme==='classic-light'
 export interface AppPreferences {
   theme:AppTheme; language:LanguagePreference; alwaysShowTabs:boolean;
   startup:'welcome'|'lastConnection'|'workspace'; completion:boolean; autoCompletion:boolean; firstSuggestion:boolean;
